@@ -378,8 +378,8 @@ struct PreampModule: View {
         Text("Auto").panelFont(11).foregroundStyle(.secondary)
       }
       .help("Auto keeps the preamp at minus the curve's highest boost, so boosts never clip")
-      Fader(value: value, range: -24...12, vertical: false, thickness: 22,
-            origin: nil, icon: "speaker.wave.2.fill", onChange: set)
+      // Like the band faders, lying down: the fill starts at 0 dB.
+      Fader(value: value, range: -24...12, vertical: false, onChange: set)
         .disabled(auto)
         .opacity(auto ? 0.55 : 1)
         .accessibilityLabel("Preamp")

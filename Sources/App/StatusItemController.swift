@@ -20,6 +20,7 @@ final class StatusItemController {
   private var panelTop: CGFloat = 0
   private var panelFloor: CGFloat = 0
   private var fitScheduled = false
+  private var lateFit: DispatchWorkItem?
   private var fitSubscription: AnyCancellable?
   private var hud: NSPanel?
   private var hudWork: DispatchWorkItem?
@@ -235,6 +236,9 @@ final class StatusItemController {
     NSApp.activate(ignoringOtherApps: true)
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(nil)
+    // A hidden window is not redrawn, so the height above can be the last
+    // screen's (closed while the AutoEQ results were showing): measure again.
+    scheduleFit()
     audio.spectrum.isActive = true
     panel.invalidateShadow()
 
@@ -248,6 +252,16 @@ final class StatusItemController {
   }
 
   private func scheduleFit() {
+    // Again a moment later: in the running app SwiftUI can apply a change
+    // after the next turn, and a measure taken before that keeps the old
+    // screen's height (back from long AutoEQ results, the panel stayed as
+    // tall as the screen). The second pass corrects it; when nothing
+    // changed it costs one measure.
+    lateFit?.cancel()
+    let late = DispatchWorkItem { [weak self] in self?.fitPanel() }
+    lateFit = late
+    DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: late)
+
     guard !fitScheduled else { return }
     fitScheduled = true
     // On the next turn, once SwiftUI has applied the change.
@@ -416,3 +430,4 @@ struct MiniCurve: View {
     }
   }
 }
+
