@@ -73,6 +73,7 @@ struct PanelView: View {
       equalizerModule
       PreampModule(store: store)
     }
+    .glassGroup()
   }
 
   // MARK: - Top row
@@ -420,8 +421,8 @@ struct SquareTileLabel: View {
       Text(title).panelFont(11, weight: .medium)
     }
     .frame(width: 64, height: PanelView.topRowHeight)
-    .glassCard()
-    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    .glassCard(interactive: true)
+    .contentShape(RoundedRectangle(cornerRadius: Metrics.moduleRadius, style: .continuous))
   }
 }
 

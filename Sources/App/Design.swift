@@ -42,15 +42,28 @@ enum Palette {
   }
 }
 
-/// A module surface: Liquid Glass on macOS 26, where Control Center uses it;
-/// before that, the translucent tile of Control Center.
+/// Shapes that differ on macOS 26, where Control Center is Liquid Glass with
+/// rounder corners.
+enum Metrics {
+  static var liquidGlass: Bool {
+    if #available(macOS 26.0, *) { return true }
+    return false
+  }
+  static let moduleRadius: CGFloat = liquidGlass ? 18 : 12
+  static let panelRadius: CGFloat = liquidGlass ? 26 : 18
+}
+
+/// A module surface: Liquid Glass on macOS 26, as Control Center there;
+/// before that, Control Center's translucent tile. `interactive` glass reacts
+/// to the pointer (for modules that are buttons).
 struct NativeGlass<S: InsettableShape>: ViewModifier {
   var shape: S
+  var interactive = false
 
   @ViewBuilder
   func body(content: Content) -> some View {
     if #available(macOS 26.0, *) {
-      content.glassEffect(.regular, in: shape)
+      content.glassEffect(.regular.interactive(interactive), in: shape)
     } else {
       content
         .background(Palette.module, in: shape)
@@ -60,24 +73,68 @@ struct NativeGlass<S: InsettableShape>: ViewModifier {
   }
 }
 
+/// A control inside a module (round switch, chip): on macOS 26 interactive
+/// glass, tinted with the accent when on; before that a plain fill.
+struct ControlSurface<S: Shape>: ViewModifier {
+  var shape: S
+  var on: Bool
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if #available(macOS 26.0, *) {
+      content
+        .glassEffect(.regular.tint(on ? Palette.accent : nil).interactive(), in: shape)
+        .foregroundStyle(on ? Palette.onAccent : Color.primary)
+    } else {
+      content
+        .background(shape.fill(on ? Palette.accent : Palette.control))
+        .foregroundStyle(on ? Palette.onAccent : Color.primary)
+    }
+  }
+}
+
+/// Groups the glass of a screen's modules, so on macOS 26 they render as one
+/// set and blend as Control Center's do. Nothing before macOS 26.
+struct GlassGroup: ViewModifier {
+  var spacing: CGFloat
+
+  @ViewBuilder
+  func body(content: Content) -> some View {
+    if #available(macOS 26.0, *) {
+      GlassEffectContainer(spacing: spacing) { content }
+    } else {
+      content
+    }
+  }
+}
+
 extension View {
   /// A Control Center module.
-  func glassCard(cornerRadius: CGFloat = 12) -> some View {
-    modifier(NativeGlass(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
+  func glassCard(cornerRadius: CGFloat = Metrics.moduleRadius, interactive: Bool = false) -> some View {
+    modifier(NativeGlass(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
+                         interactive: interactive))
   }
 
-  /// A round control that is off (Control Center's grey circle).
+  /// A round control: grey when off, the accent when on.
   func controlCircle(on: Bool = false) -> some View {
-    background(Circle().fill(on ? Palette.accent : Palette.control))
-      .foregroundStyle(on ? Palette.onAccent : Color.primary)
+    modifier(ControlSurface(shape: Circle(), on: on))
+  }
+
+  /// A capsule control (profile chip): grey when off, the accent when on.
+  func controlCapsule(on: Bool = false) -> some View {
+    modifier(ControlSurface(shape: Capsule(), on: on))
   }
 
   func glassPill() -> some View {
-    background(Capsule().fill(Palette.control))
+    controlCapsule()
   }
 
   func glassCircle() -> some View {
     controlCircle()
+  }
+
+  func glassGroup(spacing: CGFloat = 10) -> some View {
+    modifier(GlassGroup(spacing: spacing))
   }
 
   /// The system font at a size, as Control Center uses.
@@ -792,8 +849,7 @@ struct ProfileChip: View {
       }
       .padding(.horizontal, 10)
       .padding(.vertical, 5)
-      .background(Capsule().fill(selected ? Palette.accent : Palette.control))
-      .foregroundStyle(selected ? Palette.onAccent : Color.primary)
+      .controlCapsule(on: selected)
       .contentShape(Capsule())
     }
     .buttonStyle(.plain)

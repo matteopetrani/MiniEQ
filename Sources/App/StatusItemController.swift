@@ -95,7 +95,7 @@ final class StatusItemController {
 
   // MARK: - Panel
 
-  static let cornerRadius: CGFloat = 18
+  static let cornerRadius: CGFloat = Metrics.panelRadius
   static let panelWidth: CGFloat = 372
   /// Least height of the AutoEQ library and icon screens, whose lists fill
   /// whatever room they get.
@@ -114,22 +114,34 @@ final class StatusItemController {
     return image
   }
 
-  private func makePanelIfNeeded() -> MiniEQPanel {
-    if let panel = panel { return panel }
-
-    // The rounded shape comes from `maskImage`, not from the layer: the window
-    // server uses the mask for the blurred material *and* for the window shadow.
-    // A layer corner radius only clips the content, which leaves a square
-    // shadow and square edges behind the rounded corners.
+  /// The panel's surface. On macOS 26, Liquid Glass (`NSGlassEffectView`, whose
+  /// rounded shape also gives the window its shadow). Before that, the popover
+  /// material: its rounded shape comes from `maskImage`, not from the layer,
+  /// because the window server uses the mask for the blurred material *and*
+  /// for the window shadow. A layer corner radius only clips the content,
+  /// which leaves a square shadow and square edges behind the rounded corners.
+  private static func makePanelBackground() -> NSView {
+    if #available(macOS 26.0, *) {
+      let glass = NSGlassEffectView()
+      glass.style = .regular
+      glass.cornerRadius = cornerRadius
+      return glass
+    }
     let effect = NSVisualEffectView()
     effect.material = .popover
     effect.blendingMode = .behindWindow
     effect.state = .active
-    effect.maskImage = Self.roundedMask(radius: Self.cornerRadius)
+    effect.maskImage = roundedMask(radius: cornerRadius)
     effect.wantsLayer = true
-    effect.layer?.cornerRadius = Self.cornerRadius  // clips the SwiftUI content to the same shape
+    effect.layer?.cornerRadius = cornerRadius  // clips the SwiftUI content to the same shape
     effect.layer?.masksToBounds = true
+    return effect
+  }
 
+  private func makePanelIfNeeded() -> MiniEQPanel {
+    if let panel = panel { return panel }
+
+    let background = Self.makePanelBackground()
     let hosting = NSHostingView(rootView: PanelView(
       store: store,
       audio: audio,
@@ -144,19 +156,28 @@ final class StatusItemController {
     hosting.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
     hosting.setContentHuggingPriority(.defaultLow, for: .vertical)
     self.hosting = hosting
-    effect.addSubview(hosting)
+    let container: NSView
+    if #available(macOS 26.0, *), let glass = background as? NSGlassEffectView {
+      // The glass view hosts its content inside the effect.
+      let content = NSView()
+      glass.contentView = content
+      container = content
+    } else {
+      container = background
+    }
+    container.addSubview(hosting)
     NSLayoutConstraint.activate([
-      hosting.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
-      hosting.trailingAnchor.constraint(equalTo: effect.trailingAnchor),
-      hosting.topAnchor.constraint(equalTo: effect.topAnchor),
-      hosting.bottomAnchor.constraint(equalTo: effect.bottomAnchor)
+      hosting.leadingAnchor.constraint(equalTo: container.leadingAnchor),
+      hosting.trailingAnchor.constraint(equalTo: container.trailingAnchor),
+      hosting.topAnchor.constraint(equalTo: container.topAnchor),
+      hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor)
     ])
 
     let panel = MiniEQPanel(contentRect: .zero,
                               styleMask: [.borderless],
                               backing: .buffered,
                               defer: false)
-    panel.contentView = effect
+    panel.contentView = background
     panel.isOpaque = false
     panel.backgroundColor = .clear
     panel.hasShadow = true
@@ -362,8 +383,10 @@ struct HUDView: View {
     .padding(.vertical, 9)
     .frame(width: 232, height: 62)
     .background(
+      // Before macOS 26 the module fill needs a material under it; glass
+      // brings its own.
       RoundedRectangle(cornerRadius: 16, style: .continuous)
-        .fill(.ultraThinMaterial)
+        .fill(Metrics.liquidGlass ? AnyShapeStyle(Color.clear) : AnyShapeStyle(.ultraThinMaterial))
     )
     .glassCard(cornerRadius: 16)
     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
