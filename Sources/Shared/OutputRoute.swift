@@ -24,14 +24,11 @@ enum OutputRoute {
 }
 
 /// Calls back on the main queue with the route key whenever the default
-/// output or its data source changes (debounced, duplicates dropped), and
-/// once at start.
+/// output or its data source changes (debounced), and once at start.
 final class OutputRouteWatcher {
-  private var defaultBlock: AudioObjectPropertyListenerBlock?
   private var sourceBlock: AudioObjectPropertyListenerBlock?
   private var sourceDevice: AudioDeviceID = 0
   private var handler: ((String) -> Void)?
-  private var lastKey: String?
   private var pending: DispatchWorkItem?
 
   func start(_ handler: @escaping (String) -> Void) {
@@ -39,9 +36,9 @@ final class OutputRouteWatcher {
     var addr = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyDefaultOutputDevice,
                                           mScope: kAudioObjectPropertyScopeGlobal,
                                           mElement: kAudioObjectPropertyElementMain)
-    let block: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.changed() }
-    defaultBlock = block
-    AudioObjectAddPropertyListenerBlock(AudioHardware.systemObject, &addr, .main, block)
+    AudioObjectAddPropertyListenerBlock(AudioHardware.systemObject, &addr, .main) { [weak self] _, _ in
+      self?.changed()
+    }
     changed()
   }
 
@@ -56,15 +53,13 @@ final class OutputRouteWatcher {
 
   private func settle() {
     watchDataSource(of: AudioHardware.defaultOutputDevice)
-    guard let key = OutputRoute.currentKey(), key != lastKey else { return }
-    lastKey = key
-    handler?(key)
+    if let key = OutputRoute.currentKey() { handler?(key) }
   }
 
   private func watchDataSource(of device: AudioDeviceID) {
     guard device != sourceDevice else { return }
     var addr = OutputRoute.dataSourceAddress
-    if let block = sourceBlock, sourceDevice != 0 {
+    if let block = sourceBlock {
       AudioObjectRemovePropertyListenerBlock(sourceDevice, &addr, .main, block)
     }
     sourceBlock = nil
