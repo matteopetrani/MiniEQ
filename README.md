@@ -1,3 +1,5 @@
+<p align="center"><img src="Resources/AppIcon.png" width="128" alt="MiniEQ icon"></p>
+
 # MiniEQ
 
 A native macOS menu bar equalizer for all system audio. It follows whatever

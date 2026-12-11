@@ -80,12 +80,13 @@ struct PanelView: View {
 
   private var header: some View {
     HStack(spacing: 10) {
-      ZStack {
-        Circle().fill(Palette.accentGradient).frame(width: 26, height: 26)
-        Image(systemName: "waveform")
-          .font(.system(size: 12, weight: .bold))
-          .foregroundStyle(Palette.onAccent)
-      }
+      // The app icon; its canvas has a 10% margin, so 32 pt shows a ~26 pt body.
+      Image(nsImage: NSApp.applicationIconImage)
+        .resizable()
+        .interpolation(.high)
+        .frame(width: 32, height: 32)
+        .padding(-3)
+        .accessibilityHidden(true)
 
       VStack(alignment: .leading, spacing: 1) {
         Text("MiniEQ").roundedFont(14, weight: .bold)

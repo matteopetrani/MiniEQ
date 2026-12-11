@@ -23,6 +23,18 @@ swiftc -O -parse-as-library -swift-version 5 -target "$TARGET" -sdk "$SDK" \
 cp "$ROOT/Resources/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT/Resources/AutoEQCatalog.json" "$APP/Contents/Resources/AutoEQCatalog.json"
 
+echo "==> App icon"
+# Resources/AppIcon.png is the 1024 px master, already on the macOS icon grid
+# (824 px body, 100 px margin); sips and iconutil ship with macOS.
+ICONSET="$BUILD/AppIcon.iconset"
+mkdir -p "$ICONSET"
+for size in 16 32 128 256 512; do
+  sips -z $size $size "$ROOT/Resources/AppIcon.png" --out "$ICONSET/icon_${size}x${size}.png" >/dev/null
+  sips -z $((size * 2)) $((size * 2)) "$ROOT/Resources/AppIcon.png" --out "$ICONSET/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$ICONSET" -o "$APP/Contents/Resources/AppIcon.icns"
+rm -rf "$ICONSET"
+
 echo "==> Signing (ad-hoc)"
 # An ad-hoc signature's default requirement is its cdhash, which changes on
 # every build, so macOS would forget the System Audio Recording permission each

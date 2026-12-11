@@ -8,6 +8,8 @@
 	<string>MiniEQ</string>
 	<key>CFBundleExecutable</key>
 	<string>MiniEQ</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundleIdentifier</key>
 	<string>io.github.matteopetrani.minieq</string>
 	<key>CFBundleInfoDictionaryVersion</key>
