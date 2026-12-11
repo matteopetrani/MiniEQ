@@ -1,138 +1,84 @@
 <p align="center"><img src="Resources/AppIcon.png" width="128" alt="MiniEQ icon"></p>
 
-# MiniEQ
+<h1 align="center">MiniEQ</h1>
 
-A native macOS menu bar equalizer for all system audio. It follows whatever
-output you pick in System Settings › Sound (speakers, headphones, AirPods, …),
-captures what apps play to it, applies a 10-band or a parametric (Expert) EQ,
-with AutoEQ profiles, and plays the result to the same device. No driver and no admin password.
+<p align="center">A tiny equalizer for your Mac's menu bar.<br>Make every app sound better, on any headphones or speakers.</p>
 
-```
-apps ──▶ selected output device
-          │  (CoreAudio process tap captures and mutes this stream)
-          ▼
-   MiniEQ.app ──▶ biquad EQ (AutoEQ filters or 10 bands) ──▶ same output device
+## Install in one step
+
+Paste this into an AI coding assistant on your Mac (Claude Code, Codex, Gemini CLI…) and let it do the rest:
+
+```text
+Install MiniEQ on my Mac from https://github.com/matteopetrani/MiniEQ: install Apple's Command Line Tools if they're missing, clone the repo, run `make build`, copy build/MiniEQ.app to /Applications and open it.
 ```
 
-## Requirements
+When MiniEQ opens, macOS asks to let it record system audio: click **Allow**. That's how it can change the sound of your other apps.
 
-- macOS 14.2 or newer (process taps)
-- Apple Silicon or Intel (the build targets the Mac it runs on)
-- Command Line Tools with a macOS SDK (`xcode-select --install`). **Xcode is not required.**
+<p align="center">
+  <img src="docs/bands.png" width="320" alt="MiniEQ with the 10-band equalizer">
+  &nbsp;&nbsp;
+  <img src="docs/expert.png" width="320" alt="MiniEQ with an AutoEQ headphone profile">
+</p>
 
-## Build and run
+## What it does
 
-```bash
-xcode-select --install       # once, if the Command Line Tools are missing
-git clone https://github.com/matteopetrani/MiniEQ.git
-cd MiniEQ
-make run                     # builds build/MiniEQ.app and opens it
-cp -R build/MiniEQ.app /Applications/   # optional: keep it
-```
+- **Equalizes everything** you hear: music, videos, calls, games.
+- **Fixes your headphones in one click.** Search for your model among almost 9,000 headphones and pick its correction from [AutoEq](https://github.com/jaakkopasanen/AutoEq).
+- **Profiles** for each pair of headphones or mood. Click the menu bar icon to jump to the next one.
+- **Simple or detailed.** Ten sliders for quick tweaks, or an Expert mode with precise filters.
+- **Follows your output.** Speakers, headphones, AirPods: MiniEQ uses whatever you choose in System Settings › Sound. Volume keys work as usual.
+- **Nothing else to install.** No drivers, no admin password, no account.
 
-Building it yourself is the intended way to install it: an app you compile
-locally carries no quarantine flag, so Gatekeeper doesn't block it, and no
-Apple Developer account is needed. A downloaded prebuilt copy would be
-blocked, because it is only ad-hoc signed and not notarized.
+## How to use it
 
-The app is a menu bar agent (no Dock icon). On first launch macOS asks for
-permission to record system audio; allow it. Until it is granted, the tap has
-nothing to capture.
+MiniEQ lives in the menu bar, not in the Dock.
 
-To uninstall, quit MiniEQ from its `…` menu, delete the app, and remove
-`~/Library/Application Support/MiniEQ` (profiles and icons) and its
-settings with `defaults delete io.github.matteopetrani.minieq`.
-
-## Using it
-
-| Gesture | Action |
+| Do this | To |
 |---|---|
-| Left-click menu bar icon | Select the next profile (a HUD confirms) |
-| ⇧ + left-click | Select the previous profile |
-| Right-click (or ctrl-click) | Open / close the panel |
+| Click the menu bar icon | Switch to the next profile |
+| Shift-click it | Go back to the previous profile |
+| Right-click it | Open the panel |
 
 In the panel:
 
-- **Profile chips** switch instantly; `+` creates a manual profile. Drag a chip
-  sideways to reorder (or right-click › Move Left/Right): the menu bar click
-  cycles in this order.
-- **AutoEQ** searches the bundled AutoEq library (about 8,800 measurements) and
-  imports the one you pick. These are the same filters autoeq.app gives for
-  "eqMac (Expert Equalizer)": a low shelf at 105 Hz, 8 peaks and a high shelf at
-  10 kHz. The `…` menu can also import a `ParametricEQ.txt`/`GraphicEQ.txt` file
-  or paste AutoEQ text from the clipboard.
-- **10 Bands / Expert** tabs: every profile has two equalizers, and the tab you
-  pick is the one you hear. **10 Bands** is the fader EQ (peaks at 32 Hz–16 kHz,
-  Q √2). **Expert** is a list of filters with type, frequency, Q and gain, with
-  add and remove; AutoEQ imports open there and play their real filters. Editing
-  one never changes the other, so you can switch back and forth. The first time
-  a profile switches to Expert, it starts from its ten bands as peaks, so the
-  sound doesn't change. The curve always shows what plays.
-- The panel is as tall as its content: in Expert it grows with the number of
-  filters so every row shows, and scrolls only if the screen is too short.
-- **Numbers** (band dB, preamp, and frequency/Q/gain in Expert) are editable:
-  click one, type a value (comma or period), or use ↑/↓ to step by the last
-  digit shown (0.1 dB, 0.01 Q, 1 Hz; ⇧ for ten steps). Changes apply as you
-  step; Return keeps them, Esc restores the value from before the edit. In
-  Expert, ⇥ keeps the value and opens the next field (frequency, Q, gain, then
-  the next row) and ⇧⇥ the previous one; with no field open, ⇥ starts at the
-  first, so the whole table can be edited from the keyboard.
-- **Icons**: right-click a profile chip (or use `…`) › Icon… to give the profile
-  an icon from an SVG, PDF or PNG with a transparent background. The menu bar
-  then shows the active profile's icon, so cycling profiles is visible at a
-  glance. Only the icon's shape is used: it is coloured like any menu bar icon
-  (and in the accent colour in the panel), whatever colour the file has.
-  Imported icons are copied to `~/Library/Application Support/MiniEQ/Icons`
-  and listed on the Icon screen for reuse; ⊖ next to one deletes that copy
-  (asking first if profiles use it, which then go back to no icon).
-- **Reset Bands** / **Reset Filters** (`…` menu) resets the equalizer of the
-  current tab only; Reset Filters goes back to ten flat peaks.
-- **Preamp** sets the overall gain. **Auto** keeps it at minus the curve's
-  highest boost, so boosts never clip (it matches AutoEq's own preamp).
-- Output follows System Settings › Sound; the volume keys work as usual.
+- Use the **power button** to turn the equalizer on and off and compare.
+- Click **AutoEQ**, type your headphones' name, and pick a result.
+- Drag the **sliders**, or click a number and type a value.
+- Press **+** to create a new profile, and drag profiles to reorder them.
+- Right-click a profile to rename it, give it an icon, or delete it.
+- Leave **Auto** on next to Preamp, so loud boosts never distort.
 
-## How it works
+## Requirements
 
-**Capture** — `SystemAudioTap` creates a CoreAudio process tap bound to the
-current default output device (MiniEQ's own process excluded, so its output is
-not captured again) and wraps it in a private aggregate device clocked by that
-output. The tap mutes the original stream only while MiniEQ is reading it.
+A Mac with macOS 14.2 (Sonoma) or newer, Apple Silicon or Intel.
 
-**Engine** — one CoreAudio IO proc on the aggregate device reads the tapped
-audio and writes to the real hardware on the same clock. In between, a cascade
-of biquad filters (RBJ cookbook, double precision) and a ramped preamp run on
-the audio thread without locks or allocations. When the default output changes,
-the pipeline rebuilds on the new device. The hardware volume keys act after
-MiniEQ, so they need no special handling.
+## Install by hand
 
-**AutoEQ** — `AutoEQParser` reads the standard AutoEQ text formats (the
-semicolon-separated `GraphicEQ:` line and the `Filter N: ON …` parametric
-blocks). Parametric profiles are applied as real biquads with their own Q (shelves
-use Q like AutoEq does) on the Expert tab. Their 10 Bands tab starts from the
-closest match (the summed response at each band centre), which you can then
-edit separately. A GraphicEQ file becomes the ten bands.
-`scripts/fetch-autoeq-catalog.py` rebuilds the bundled library from AutoEq's
-`results/INDEX.md`, with brands from AutoEq's `dbtools/manufacturers.tsv`.
+If you'd rather type the commands yourself, open Terminal and run:
 
-## Limitations and distribution notes
+```bash
+xcode-select --install    # only the first time, if asked
+git clone https://github.com/matteopetrani/MiniEQ.git
+cd MiniEQ
+make run
+```
 
-- **Ad-hoc signing.** The build script signs with `-` so it runs locally. To
-  distribute, sign with a Developer ID Application certificate and notarize.
-- **App Store:** not viable (the app is not sandboxed).
-- The tap is private to the process: if MiniEQ quits or crashes, the system
-  releases it and audio plays unequalized again.
-- Protected (DRM) audio may not be capturable.
+Then drag `build/MiniEQ.app` into your Applications folder to keep it.
 
-## Attribution
+Why build it instead of downloading it? An app you build on your own Mac opens without any security warnings, and nobody needs a paid Apple developer account.
 
-- AutoEQ filter data and formats come from
-  [jaakkopasanen/AutoEq](https://github.com/jaakkopasanen/AutoEq) (MIT, see
-  `LICENSES/AutoEq-MIT.txt`): `Resources/AutoEQCatalog.json` is derived from
-  its published results. The measurements behind those profiles belong to
-  their respective sources (Rtings, Crinacle, oratory1990, Innerfidelity, …);
-  keep their attribution if you ship a profile catalogue.
+## Uninstall
 
-## License
+Quit MiniEQ from its **…** menu and delete the app. To remove your profiles too, delete the folder `~/Library/Application Support/MiniEQ`.
 
-MIT, see `LICENSE`. The bundled AutoEq data stays under AutoEq's MIT license
-(`LICENSES/AutoEq-MIT.txt`).
+## Good to know
+
+- If MiniEQ quits, your Mac simply goes back to its normal sound.
+- If you hear silence, check System Settings › Privacy & Security › Screen & System Audio Recording and make sure MiniEQ is allowed.
+- Some protected streams may not pass through the equalizer.
+
+## Credits and license
+
+Headphone corrections come from [AutoEq](https://github.com/jaakkopasanen/AutoEq) by Jaakko Pasanen (MIT license, see `LICENSES/AutoEq-MIT.txt`). The measurements belong to their publishers (Rtings, Crinacle, oratory1990 and others).
+
+MiniEQ is released under the MIT license (see `LICENSE`). Curious how it works inside? See [CLAUDE.md](CLAUDE.md).
