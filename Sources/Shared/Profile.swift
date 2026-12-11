@@ -105,6 +105,11 @@ final class ProfileStore: ObservableObject {
   var onSelectionChanged: ((Profile, Bool) -> Void)?
 
   private var isLoading = true
+  /// The output sound goes to now (`OutputRoute` key), and the profile last
+  /// selected on each output, so switching outputs brings that one back.
+  private var currentRoute: String?
+  private var routeProfiles: [String: String] =
+    UserDefaults.standard.dictionary(forKey: "outputProfiles") as? [String: String] ?? [:]
 
   init() {
     let saved = ProfileStore.load()
@@ -146,7 +151,26 @@ final class ProfileStore: ObservableObject {
     guard profiles.contains(where: { $0.id == id }) else { return }
     selectedID = id
     UserDefaults.standard.set(id.uuidString, forKey: "selectedProfileID")
+    rememberForRoute()
     notify()
+  }
+
+  /// The output changed: select the profile last used there. An output seen
+  /// for the first time keeps the current profile and remembers it.
+  func outputChanged(to route: String) {
+    currentRoute = route
+    if let stored = routeProfiles[route], let id = UUID(uuidString: stored),
+       profiles.contains(where: { $0.id == id }) {
+      if id != selectedID { select(id) }
+    } else {
+      rememberForRoute()
+    }
+  }
+
+  private func rememberForRoute() {
+    guard let route = currentRoute, routeProfiles[route] != selectedID.uuidString else { return }
+    routeProfiles[route] = selectedID.uuidString
+    UserDefaults.standard.set(routeProfiles, forKey: "outputProfiles")
   }
 
   /// Advances through the profile list; returns the newly selected profile.

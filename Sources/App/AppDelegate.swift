@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private var store: ProfileStore!
   private var audio: AudioEngineController!
   private var status: StatusItemController!
+  private let outputRoutes = OutputRouteWatcher()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let store = ProfileStore()
@@ -16,6 +17,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       audio.apply(profile: profile, enabled: enabled)
     }
     audio.apply(profile: store.playing, enabled: store.enabled)
+    // Each output (speakers, headphone jack, a USB or Bluetooth device) gets
+    // back the profile last selected on it.
+    outputRoutes.start { route in
+      MainActor.assumeIsolated { store.outputChanged(to: route) }
+    }
 
     status = StatusItemController(store: store, audio: audio)
 

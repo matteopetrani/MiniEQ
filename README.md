@@ -26,7 +26,7 @@ When MiniEQ opens, macOS asks to let it record system audio: click **Allow**. Th
 - **Fixes your headphones in one click.** Search for your model among almost 9,000 headphones and pick its correction from [AutoEq](https://github.com/jaakkopasanen/AutoEq).
 - **Profiles** for each pair of headphones or mood. Click the menu bar icon to jump to the next one.
 - **Simple or detailed.** Ten sliders for quick tweaks, or an Expert mode with precise filters.
-- **Follows your output.** Speakers, headphones, AirPods: MiniEQ uses whatever you choose in System Settings › Sound. Volume keys work as usual.
+- **Follows your output.** Speakers, headphones, AirPods: MiniEQ uses whatever you choose in System Settings › Sound, and each output remembers the profile you last used on it: plug in your headphones and their profile comes back, unplug them and the speakers get theirs. Volume keys work as usual.
 - **Nothing else to install.** No drivers, no admin password, no account.
 
 ## How to use it
