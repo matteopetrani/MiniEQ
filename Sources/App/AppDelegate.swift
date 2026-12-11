@@ -31,9 +31,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       UserDefaults.standard.set(true, forKey: "hasLaunchedBefore")
       DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
         self?.status.presentPanel()
-        // `-panelScreen expert`, `browser` or `icons` opens that screen.
+        // `-panelScreen browser` or `icons` opens that screen.
         switch UserDefaults.standard.string(forKey: "panelScreen") {
-        case "expert": self?.status.panelState.showExpert = true
         case "browser": self?.status.panelState.showBrowser = true
         case "icons": self?.status.panelState.iconTarget = self?.store.selectedID
         default: break

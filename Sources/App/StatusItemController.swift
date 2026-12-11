@@ -14,6 +14,13 @@ final class StatusItemController {
   private let audio: AudioEngineController
   let panelState = PanelState()
   private var panel: MiniEQPanel?
+  private var hosting: NSHostingView<PanelView>?
+  /// The panel hangs from here (just below the menu bar icon) and grows or
+  /// shrinks downwards, never below `panelFloor`.
+  private var panelTop: CGFloat = 0
+  private var panelFloor: CGFloat = 0
+  private var fitScheduled = false
+  private var fitSubscription: AnyCancellable?
   private var hud: NSPanel?
   private var hudWork: DispatchWorkItem?
   private var outsideMonitor: Any?
@@ -38,6 +45,22 @@ final class StatusItemController {
       .sink { [weak self] id, profiles, enabled in
         self?.refreshButton(profile: profiles.first { $0.id == id } ?? profiles.first, enabled: enabled)
       }
+
+    // The panel is as tall as what it shows, so it refits when that changes
+    // shape: the other tab, a filter added or removed, another screen.
+    let profileShape = store.$profiles.combineLatest(store.$selectedID)
+      .map { profiles, id -> [Int] in
+        let profile = profiles.first { $0.id == id } ?? profiles.first
+        return [profile?.mode == .parametric ? 1 : 0, profile?.filters?.count ?? 0]
+      }
+      .removeDuplicates()
+      .map { _ in () }
+    fitSubscription = Publishers.Merge3(
+      profileShape,
+      audio.objectWillChange.map { _ in () },
+      panelState.objectWillChange.map { _ in () }
+    )
+    .sink { [weak self] in self?.scheduleFit() }
   }
 
   private func refreshButton(profile: Profile?, enabled: Bool) {
@@ -73,6 +96,10 @@ final class StatusItemController {
   // MARK: - Panel
 
   static let cornerRadius: CGFloat = 18
+  static let panelWidth: CGFloat = 372
+  /// Least height of the AutoEQ library and icon screens, whose lists fill
+  /// whatever room they get.
+  static let listScreenHeight: CGFloat = 462
 
   /// A stretchable rounded rectangle: the corners stay fixed, the middle stretches.
   static func roundedMask(radius: CGFloat) -> NSImage {
@@ -110,6 +137,13 @@ final class StatusItemController {
       onClose: { [weak self] in self?.hidePanel() }
     ))
     hosting.translatesAutoresizingMaskIntoConstraints = false
+    // The panel follows the content's ideal height (see fitPanel). Without
+    // the default min/max constraints and with low priorities, AppKit never
+    // resizes the window on its own, which would move its top edge.
+    hosting.sizingOptions = [.intrinsicContentSize]
+    hosting.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+    hosting.setContentHuggingPriority(.defaultLow, for: .vertical)
+    self.hosting = hosting
     effect.addSubview(hosting)
     NSLayoutConstraint.activate([
       hosting.leadingAnchor.constraint(equalTo: effect.leadingAnchor),
@@ -162,20 +196,21 @@ final class StatusItemController {
     let panel = makePanelIfNeeded()
     panel.layoutIfNeeded()
 
-    // Both screens are laid out for this frame, so the panel never jumps.
-    let size = CGSize(width: 372, height: 462)
     let buttonRect = buttonWindow.convertToScreen(
       button.convert(button.bounds, to: nil)
     )
-
-    var x = buttonRect.midX - size.width / 2
-    let y = buttonRect.minY - size.height - 8
+    let width = Self.panelWidth
+    var x = buttonRect.midX - width / 2
+    panelTop = buttonRect.minY - 8
+    panelFloor = panelTop - 462
     if let screen = buttonWindow.screen ?? NSScreen.main {
       let visible = screen.visibleFrame
-      x = min(max(x, visible.minX + 8), visible.maxX - size.width - 8)
+      x = min(max(x, visible.minX + 8), visible.maxX - width - 8)
+      panelFloor = visible.minY + 8
     }
 
-    panel.setFrame(CGRect(x: x, y: y, width: size.width, height: size.height), display: true)
+    let height = fittingHeight(current: 0)
+    panel.setFrame(CGRect(x: x, y: panelTop - height, width: width, height: height), display: true)
     NSApp.activate(ignoringOtherApps: true)
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(nil)
@@ -190,9 +225,43 @@ final class StatusItemController {
     }
   }
 
+  private func scheduleFit() {
+    guard !fitScheduled else { return }
+    fitScheduled = true
+    // On the next turn, once SwiftUI has applied the change.
+    DispatchQueue.main.async { [weak self] in
+      guard let self = self else { return }
+      self.fitScheduled = false
+      self.fitPanel()
+    }
+  }
+
+  /// Resizes the open panel to its content, keeping its top edge in place.
+  private func fitPanel() {
+    guard let panel = panel, panel.isVisible else { return }
+    var frame = panel.frame
+    let height = fittingHeight(current: frame.height)
+    guard abs(height - frame.height) >= 0.5 || abs(frame.maxY - panelTop) >= 0.5 else { return }
+    frame.origin.y = panelTop - height
+    frame.size.height = height
+    panel.setFrame(frame, display: true)
+    panel.invalidateShadow()
+  }
+
+  /// The content's ideal height (every expert row unscrolled), within the
+  /// room below the menu bar. The list screens keep the current height.
+  private func fittingHeight(current: CGFloat) -> CGFloat {
+    let wanted: CGFloat
+    if panelState.showBrowser || panelState.iconTarget != nil {
+      wanted = max(current, Self.listScreenHeight)
+    } else {
+      wanted = ceil(hosting?.fittingSize.height ?? Self.listScreenHeight)
+    }
+    return max(min(wanted, panelTop - panelFloor), 200)
+  }
+
   private func hidePanel() {
     panelState.showBrowser = false
-    panelState.showExpert = false
     panelState.iconTarget = nil
     panel?.orderOut(nil)
     if let monitor = outsideMonitor {

@@ -1,16 +1,32 @@
 import Foundation
 import Combine
 
+/// Which of a profile's two equalizers plays. Each keeps its own settings, so
+/// switching back and forth loses nothing.
+enum EQMode: String, Codable, CaseIterable {
+  /// Ten fixed bands (peaks at 32 Hz–16 kHz, Q √2), set with the faders.
+  case graphic
+  /// The profile's own filter list: imported from AutoEQ or edited in Expert.
+  case parametric
+}
+
 struct Profile: Identifiable, Codable, Equatable {
   var id: UUID = UUID()
   var name: String
   var preamp: Double = 0
+  /// The 10-band equalizer.
   var gains: [Double] = Array(repeating: 0, count: 10)
+  /// The Expert equalizer; nil until the profile first switches to Expert.
   var filters: [EQFilter]? = nil
+  var mode: EQMode = .graphic
   var isAutoEQ: Bool = false
   /// File name of the profile's icon in the icon library, if it has one.
   var iconFile: String? = nil
   var createdAt: Date = Date()
+
+  enum CodingKeys: String, CodingKey {
+    case id, name, preamp, gains, filters, mode, isAutoEQ, iconFile, createdAt
+  }
 
   var maxBandGain: Double { gains.max() ?? 0 }
 
@@ -19,24 +35,53 @@ struct Profile: Identifiable, Codable, Equatable {
     preamp + effectiveFilters.reduce(0) { $0 + $1.responseDB(at: frequency) }
   }
 
+  /// Sets one of the ten bands. The Expert filters are left alone.
   mutating func setGain(_ value: Double, at index: Int) {
     guard gains.indices.contains(index) else { return }
     gains[index] = value
-    filters = nil
-    isAutoEQ = false
+  }
+
+  /// Chooses which equalizer plays. The first switch to Expert starts from
+  /// the ten bands as peaks, so the sound doesn't change.
+  mutating func setMode(_ newMode: EQMode) {
+    if newMode == .parametric && filters == nil { filters = bandFilters }
+    mode = newMode
   }
 
   static func flat(named name: String = "Flat") -> Profile {
     Profile(name: name)
   }
 
+  /// A parametric preset plays its filters in Expert; a GraphicEQ one becomes
+  /// the ten bands. Either way the ten bands start as the closest match.
   static func fromAutoEQ(_ preset: AutoEQPreset, name: String) -> Profile {
     let gains = preset.tenBandGains().map { max(-15, min(15, $0)) }
+    let parametric = preset.graphicPoints == nil
     return Profile(name: name,
                    preamp: max(-24, min(12, preset.preamp)),
                    gains: gains,
-                   filters: preset.graphicPoints == nil ? preset.filters : nil,
+                   filters: parametric ? preset.filters : nil,
+                   mode: parametric ? .parametric : .graphic,
                    isAutoEQ: true)
+  }
+}
+
+extension Profile {
+  /// Missing keys fall back to their defaults, so profiles saved by earlier
+  /// versions still load. Those had no mode: a profile with filters played
+  /// them, so it opens in Expert.
+  init(from decoder: Decoder) throws {
+    let container = try decoder.container(keyedBy: CodingKeys.self)
+    name = try container.decode(String.self, forKey: .name)
+    id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+    preamp = try container.decodeIfPresent(Double.self, forKey: .preamp) ?? 0
+    gains = try container.decodeIfPresent([Double].self, forKey: .gains) ?? Array(repeating: 0, count: 10)
+    filters = try container.decodeIfPresent([EQFilter].self, forKey: .filters)
+    mode = (try? container.decodeIfPresent(EQMode.self, forKey: .mode))
+      ?? (filters == nil ? .graphic : .parametric)
+    isAutoEQ = try container.decodeIfPresent(Bool.self, forKey: .isAutoEQ) ?? false
+    iconFile = try container.decodeIfPresent(String.self, forKey: .iconFile)
+    createdAt = try container.decodeIfPresent(Date.self, forKey: .createdAt) ?? Date()
   }
 }
 

@@ -4,7 +4,6 @@ import AppKit
 
 final class PanelState: ObservableObject {
   @Published var showBrowser = false
-  @Published var showExpert = false
   /// The profile whose icon is being picked, if the icon screen is open.
   @Published var iconTarget: UUID?
 }
@@ -26,8 +25,6 @@ struct PanelView: View {
     Group {
       if state.showBrowser {
         AutoEQBrowser(store: store) { state.showBrowser = false }
-      } else if state.showExpert {
-        ExpertView(store: store) { state.showExpert = false }
       } else if let id = state.iconTarget {
         IconPicker(store: store, profileID: id) { state.iconTarget = nil }
       } else {
@@ -71,7 +68,7 @@ struct PanelView: View {
       header
       profileRow
       CurveView(profile: store.playing, enabled: store.enabled, height: 100)
-      faders
+      equalizer
       PreampRow(store: store)
     }
   }
@@ -131,13 +128,23 @@ struct PanelView: View {
           copy.createdAt = Date()
           store.add(copy)
         }
-        Button("Reset Bands") {
-          var reset = profile
-          reset.gains = Array(repeating: 0, count: 10)
-          reset.preamp = 0
-          reset.filters = nil
-          reset.isAutoEQ = false
-          store.update(reset)
+        // Resets only the equalizer that plays; the other one is kept.
+        switch profile.mode {
+        case .graphic:
+          Button("Reset Bands") {
+            var reset = profile
+            reset.gains = Array(repeating: 0, count: 10)
+            reset.preamp = 0
+            store.update(reset)
+          }
+        case .parametric:
+          Button("Reset Filters") {
+            var reset = profile
+            reset.setFilters(Profile.flat().bandFilters)
+            reset.preamp = 0
+            reset.isAutoEQ = false
+            store.update(reset)
+          }
         }
         Divider()
         Button("Browse AutoEQ Library…") { state.showBrowser = true }
@@ -222,57 +229,88 @@ struct PanelView: View {
     }
   }
 
-  // MARK: - Bands
+  // MARK: - Equalizer
 
-  private var faders: some View {
-    VStack(alignment: .leading, spacing: 7) {
-      HStack(spacing: 6) {
-        Text("EQUALIZER")
-          .roundedFont(10, weight: .bold)
-          .tracking(0.6)
-          .foregroundStyle(.secondary)
-        if let count = profile.filters?.count {
-          Text("\(count) filters")
+  /// Tabs for the profile's two equalizers. The selected tab is the one that
+  /// plays; editing one never changes the other.
+  private var equalizer: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 8) {
+        Picker("Equalizer", selection: mode) {
+          Text("10 Bands").tag(EQMode.graphic)
+          Text("Expert").tag(EQMode.parametric)
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .fixedSize()
+        .help("The equalizer that plays. Each one keeps its own settings.")
+
+        Spacer()
+
+        if profile.mode == .parametric {
+          let count = profile.expertFilters.count
+          Text(count == 1 ? "1 filter" : "\(count) filters")
             .roundedFont(10)
             .foregroundStyle(.secondary)
-        }
-        Spacer()
-        Button {
-          state.showExpert = true
-        } label: {
-          HStack(spacing: 3) {
-            Text("Expert").roundedFont(11, weight: .semibold)
-            Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold))
+          Button(action: addFilter) {
+            Label("Filter", systemImage: "plus")
+              .font(.system(size: 11, weight: .semibold, design: .rounded))
           }
-          .foregroundStyle(Palette.accent)
-          .contentShape(Rectangle())
+          .buttonStyle(.bordered)
+          .controlSize(.small)
+          .tint(Palette.accent)
+          .disabled(count >= EQProcessor.maxSections)
         }
-        .buttonStyle(.plain)
-        .help("Edit each filter's type, frequency, Q and gain")
       }
-      faderCard
+      .frame(height: 24)
+
+      switch profile.mode {
+      case .graphic: faderCard
+      case .parametric: ExpertTable(store: store)
+      }
     }
   }
 
+  private var mode: Binding<EQMode> {
+    Binding(
+      get: { store.selected.mode },
+      set: { newMode in
+        var updated = store.selected
+        updated.setMode(newMode)
+        store.update(updated)
+      }
+    )
+  }
+
+  /// Height of the band row: the dB values and labels take about 40 pt, the
+  /// faders the rest (twice the travel they had in the original 128 pt row).
+  private static let faderRowHeight: CGFloat = 216
+
   private var faderCard: some View {
-    VStack(spacing: 8) {
-      HStack(alignment: .bottom, spacing: 2) {
-        ForEach(0..<10, id: \.self) { index in
-          BandFader(label: EQBand.labels[index],
-                    value: profile.gains[safe: index] ?? 0,
-                    range: -15...15) { value in
-            var updated = store.selected
-            updated.setGain(value, at: index)
-            store.update(updated)
-          }
+    HStack(alignment: .bottom, spacing: 2) {
+      ForEach(0..<10, id: \.self) { index in
+        BandFader(label: EQBand.labels[index],
+                  value: profile.gains[safe: index] ?? 0,
+                  range: -15...15) { value in
+          var updated = store.selected
+          updated.setGain(value, at: index)
+          store.update(updated)
         }
       }
-      .frame(height: 128)
-      .padding(.horizontal, 2)
-      .padding(.top, 6)
-      .padding(.bottom, 4)
     }
+    .frame(height: Self.faderRowHeight)
+    .padding(.horizontal, 2)
+    .padding(.top, 6)
+    .padding(.bottom, 4)
     .glassCard(cornerRadius: 16)
+  }
+
+  private func addFilter() {
+    var updated = store.selected
+    var list = updated.expertFilters
+    list.append(EQFilter(type: .peak, frequency: 1_000, gain: 0, q: 1))
+    updated.setFilters(list)
+    store.update(updated)
   }
 
   // MARK: - Actions

@@ -140,6 +140,8 @@ struct CurveView: View {
 /// While editing, ↑/↓ step by one unit of the last shown digit (⇧ for ten) and
 /// apply at once; Return keeps the value, Esc restores the one before editing.
 /// Nothing is focused or written back unless the user actually edits it.
+/// A container that moves editing between fields (the Expert table) passes
+/// `focusRequest` and `onTab`; elsewhere ⇥ just ends the edit.
 struct EditableNumber: View {
   let value: Double
   let range: ClosedRange<Double>
@@ -149,6 +151,12 @@ struct EditableNumber: View {
   var width: CGFloat = 32
   var fontSize: CGFloat = 9
   var dimmed: Bool = false
+  /// Turning true starts editing, as a click does.
+  var focusRequest: Bool = false
+  /// ⇥ (forward) or ⇧⇥ keeps the value and calls this, after the edit ends.
+  var onTab: ((_ forward: Bool) -> Void)? = nil
+  /// Called when editing starts (true) and ends (false), however it ends.
+  var onEditingChanged: ((Bool) -> Void)? = nil
   let onChange: (Double) -> Void
 
   @State private var editing = false
@@ -166,7 +174,13 @@ struct EditableNumber: View {
                     fontSize: fontSize,
                     onStep: step,
                     onCommit: { finish(commit: true) },
-                    onCancel: { finish(commit: false) })
+                    onCancel: { finish(commit: false) },
+                    onTab: onTab.map { next in
+                      { forward in
+                        finish(commit: true)
+                        next(forward)
+                      }
+                    })
       } else {
         Text(formatted(value))
           .foregroundStyle(dimmed || (signed && abs(value) < 0.05) ? Color.secondary : Color.primary)
@@ -188,15 +202,29 @@ struct EditableNumber: View {
     // A different profile or an outside change cancels any edit in progress.
     .onChange(of: value) { _, newValue in
       if let sent = sent, abs(sent - newValue) < 1e-9 { return }
-      editing = false
+      stopEditing()
+    }
+    .onChange(of: focusRequest) { _, requested in
+      if requested { begin() }
+    }
+    .onAppear {
+      if focusRequest { begin() }
     }
   }
 
   private func begin() {
+    guard !editing else { return }
     original = value
     sent = nil
     draft = plain(value)
     editing = true
+    onEditingChanged?(true)
+  }
+
+  private func stopEditing() {
+    guard editing else { return }
+    editing = false
+    onEditingChanged?(false)
   }
 
   /// One arrow press: returns the new text for the field.
@@ -214,7 +242,7 @@ struct EditableNumber: View {
 
   private func finish(commit: Bool) {
     guard editing else { return }
-    editing = false
+    stopEditing()
     if !commit {
       if value != original { onChange(original) }
       return
@@ -250,18 +278,21 @@ struct EditableNumber: View {
 
 /// The text field used while editing a number. AppKit hands the arrow keys to
 /// the delegate as `moveUp:`/`moveDown:` before the field moves its cursor,
-/// which is the reliable place to turn them into steps.
+/// which is the reliable place to turn them into steps; ⇥ and ⇧⇥ arrive the
+/// same way as `insertTab:`/`insertBacktab:`.
 struct NumberField: NSViewRepresentable {
   @Binding var text: String
   var fontSize: CGFloat
   var onStep: (_ up: Bool, _ large: Bool) -> String
   var onCommit: () -> Void
   var onCancel: () -> Void
+  /// Handles ⇥/⇧⇥ instead of the field's default (end editing, next key view).
+  var onTab: ((_ forward: Bool) -> Void)? = nil
 
   func makeCoordinator() -> Coordinator { Coordinator(self) }
 
   func makeNSView(context: Context) -> NSTextField {
-    let field = NSTextField(string: text)
+    let field = FocusingTextField(string: text)
     field.isBordered = false
     field.drawsBackground = false
     field.focusRingType = .none
@@ -272,12 +303,24 @@ struct NumberField: NSViewRepresentable {
     let base = NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold)
     field.font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: fontSize) } ?? base
     field.delegate = context.coordinator
-    DispatchQueue.main.async {
-      guard let window = field.window else { return }
-      window.makeFirstResponder(field)
-      field.currentEditor()?.selectAll(nil)
-    }
     return field
+  }
+
+  /// Takes the keyboard, with its text selected, as soon as it is in a window.
+  /// Asking from `makeNSView` can come before SwiftUI has inserted it.
+  final class FocusingTextField: NSTextField {
+    private var focused = false
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      guard !focused, let window = window else { return }
+      focused = true
+      DispatchQueue.main.async { [weak self] in
+        guard let self = self, self.window === window else { return }
+        window.makeFirstResponder(self)
+        self.currentEditor()?.selectAll(nil)
+      }
+    }
   }
 
   func updateNSView(_ field: NSTextField, context: Context) {
@@ -304,6 +347,8 @@ struct NumberField: NSViewRepresentable {
       case #selector(NSResponder.moveDownAndModifySelection(_:)): step(textView, up: false, large: true)
       case #selector(NSResponder.insertNewline(_:)): end(commit: true)
       case #selector(NSResponder.cancelOperation(_:)): end(commit: false)
+      case #selector(NSResponder.insertTab(_:)) where parent.onTab != nil: tab(forward: true)
+      case #selector(NSResponder.insertBacktab(_:)) where parent.onTab != nil: tab(forward: false)
       default: return false
       }
       return true
@@ -323,6 +368,63 @@ struct NumberField: NSViewRepresentable {
       guard !done else { return }
       done = true
       commit ? parent.onCommit() : parent.onCancel()
+    }
+
+    /// `onTab` keeps the value itself, so the edit is over either way.
+    private func tab(forward: Bool) {
+      guard !done else { return }
+      done = true
+      parent.onTab?(forward)
+    }
+  }
+}
+
+/// Lets ⇥ start keyboard editing in a container whose number fields are plain
+/// text until clicked: ⇥ or ⇧⇥ in the view's window, while no text field or
+/// other control has the keyboard there, calls `onTab` instead of moving the
+/// key view. Active only while the view is in a window; it never takes clicks.
+struct TabKeyCatcher: NSViewRepresentable {
+  var onTab: (_ forward: Bool) -> Void
+
+  func makeNSView(context: Context) -> CatcherView {
+    let view = CatcherView()
+    view.onTab = onTab
+    return view
+  }
+
+  func updateNSView(_ view: CatcherView, context: Context) {
+    view.onTab = onTab
+  }
+
+  static func dismantleNSView(_ view: CatcherView, coordinator: ()) {
+    view.stopMonitoring()
+  }
+
+  final class CatcherView: NSView {
+    var onTab: ((Bool) -> Void)?
+    private var monitor: Any?
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    override func viewDidMoveToWindow() {
+      super.viewDidMoveToWindow()
+      stopMonitoring()
+      guard window != nil else { return }
+      monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+        guard let self = self, let window = self.window, event.window === window,
+              event.keyCode == 48, // Tab
+              event.modifierFlags.intersection([.command, .control, .option]).isEmpty,
+              window.attachedSheet == nil,
+              !(window.firstResponder is NSText),
+              !(window.firstResponder is NSControl) else { return event }
+        self.onTab?(!event.modifierFlags.contains(.shift))
+        return nil
+      }
+    }
+
+    func stopMonitoring() {
+      if let monitor = monitor { NSEvent.removeMonitor(monitor) }
+      monitor = nil
     }
   }
 }

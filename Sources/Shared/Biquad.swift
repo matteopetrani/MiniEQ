@@ -95,35 +95,28 @@ extension EQBand {
 }
 
 extension Profile {
-  /// The filters that actually play: an imported AutoEQ set, or one peak per
-  /// fixed band for manual profiles.
-  var effectiveFilters: [EQFilter] {
-    if let filters = filters, !filters.isEmpty { return filters }
-    return EQBand.frequencies.enumerated().compactMap { index, frequency in
-      let gain = gains[safe: index] ?? 0
-      guard abs(gain) >= 0.05 else { return nil }
-      return EQFilter(type: .peak, frequency: frequency, gain: gain, q: EQBand.q)
-    }
-  }
-}
-
-extension Profile {
-  /// The filters to show and edit in the expert view: the profile's own
-  /// filters, or all ten fixed bands as peaks for a manual profile.
-  var expertFilters: [EQFilter] {
-    if let filters = filters { return filters }
-    return EQBand.frequencies.enumerated().map { index, frequency in
+  /// The ten fixed bands as peaks at Q √2, the 10-band equalizer.
+  var bandFilters: [EQFilter] {
+    EQBand.frequencies.enumerated().map { index, frequency in
       EQFilter(type: .peak, frequency: frequency, gain: gains[safe: index] ?? 0, q: EQBand.q)
     }
   }
 
-  /// Replaces the filters; the faders then show their combined response.
+  /// The filters of the Expert equalizer. Until the profile has its own,
+  /// these are the ten bands as peaks.
+  var expertFilters: [EQFilter] { filters ?? bandFilters }
+
+  /// The filters that play: those of the equalizer the profile's mode selects.
+  var effectiveFilters: [EQFilter] {
+    switch mode {
+    case .graphic: return bandFilters.filter { abs($0.gain) >= 0.05 }
+    case .parametric: return expertFilters
+    }
+  }
+
+  /// Replaces the Expert filters. The ten bands are left alone.
   mutating func setFilters(_ newFilters: [EQFilter]) {
     filters = newFilters
-    gains = EQBand.frequencies.map { frequency in
-      let sum = newFilters.reduce(0) { $0 + $1.responseDB(at: frequency) }
-      return max(-15, min(15, (sum * 10).rounded() / 10))
-    }
   }
 
   /// Highest point of the EQ curve (without preamp), 0 if it only cuts.

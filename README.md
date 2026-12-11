@@ -4,8 +4,8 @@
 
 A native macOS menu bar equalizer for all system audio. It follows whatever
 output you pick in System Settings › Sound (speakers, headphones, AirPods, …),
-captures what apps play to it, applies a 10-band EQ and AutoEQ profiles, and
-plays the result to the same device. No driver and no admin password.
+captures what apps play to it, applies a 10-band or a parametric (Expert) EQ,
+with AutoEQ profiles, and plays the result to the same device. No driver and no admin password.
 
 ```
 apps ──▶ selected output device
@@ -61,14 +61,22 @@ In the panel:
   "eqMac (Expert Equalizer)": a low shelf at 105 Hz, 8 peaks and a high shelf at
   10 kHz. The `…` menu can also import a `ParametricEQ.txt`/`GraphicEQ.txt` file
   or paste AutoEQ text from the clipboard.
-- **Expert** edits every filter of the profile: type, frequency, Q and gain,
-  with add and remove. Imported profiles play these real filters, so the curve is
-  exactly what you hear. Dragging a fader converts the profile to the plain
-  10-band EQ (peaks at 32 Hz–16 kHz, Q √2).
+- **10 Bands / Expert** tabs: every profile has two equalizers, and the tab you
+  pick is the one you hear. **10 Bands** is the fader EQ (peaks at 32 Hz–16 kHz,
+  Q √2). **Expert** is a list of filters with type, frequency, Q and gain, with
+  add and remove; AutoEQ imports open there and play their real filters. Editing
+  one never changes the other, so you can switch back and forth. The first time
+  a profile switches to Expert, it starts from its ten bands as peaks, so the
+  sound doesn't change. The curve always shows what plays.
+- The panel is as tall as its content: in Expert it grows with the number of
+  filters so every row shows, and scrolls only if the screen is too short.
 - **Numbers** (band dB, preamp, and frequency/Q/gain in Expert) are editable:
   click one, type a value (comma or period), or use ↑/↓ to step by the last
   digit shown (0.1 dB, 0.01 Q, 1 Hz; ⇧ for ten steps). Changes apply as you
-  step; Return keeps them, Esc restores the value from before the edit.
+  step; Return keeps them, Esc restores the value from before the edit. In
+  Expert, ⇥ keeps the value and opens the next field (frequency, Q, gain, then
+  the next row) and ⇧⇥ the previous one; with no field open, ⇥ starts at the
+  first, so the whole table can be edited from the keyboard.
 - **Icons**: right-click a profile chip (or use `…`) › Icon… to give the profile
   an icon from an SVG, PDF or PNG with a transparent background. The menu bar
   then shows the active profile's icon, so cycling profiles is visible at a
@@ -77,6 +85,8 @@ In the panel:
   Imported icons are copied to `~/Library/Application Support/MiniEQ/Icons`
   and listed on the Icon screen for reuse; ⊖ next to one deletes that copy
   (asking first if profiles use it, which then go back to no icon).
+- **Reset Bands** / **Reset Filters** (`…` menu) resets the equalizer of the
+  current tab only; Reset Filters goes back to ten flat peaks.
 - **Preamp** sets the overall gain. **Auto** keeps it at minus the curve's
   highest boost, so boosts never clip (it matches AutoEq's own preamp).
 - Output follows System Settings › Sound; the volume keys work as usual.
@@ -98,8 +108,9 @@ MiniEQ, so they need no special handling.
 **AutoEQ** — `AutoEQParser` reads the standard AutoEQ text formats (the
 semicolon-separated `GraphicEQ:` line and the `Filter N: ON …` parametric
 blocks). Parametric profiles are applied as real biquads with their own Q (shelves
-use Q like AutoEq does). The ten faders show the summed response at each band
-centre, and dragging one switches the profile to the fixed ten-band EQ.
+use Q like AutoEq does) on the Expert tab. Their 10 Bands tab starts from the
+closest match (the summed response at each band centre), which you can then
+edit separately. A GraphicEQ file becomes the ten bands.
 `scripts/fetch-autoeq-catalog.py` rebuilds the bundled library from AutoEq's
 `results/INDEX.md`, with brands from AutoEq's `dbtools/manufacturers.tsv`.
 
