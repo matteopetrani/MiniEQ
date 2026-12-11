@@ -18,6 +18,9 @@ struct PanelView: View {
   @State private var errorMessage: String?
   @State private var renameTarget: Profile?
   @State private var renameText = ""
+  /// The band or Expert filter under the pointer (a fader, a row or its dot on
+  /// the curve): an index into `markers`.
+  @State private var hoveredFilter: Int?
 
   private var profile: Profile { store.selected }
 
@@ -67,7 +70,8 @@ struct PanelView: View {
     VStack(alignment: .leading, spacing: 14) {
       header
       profileRow
-      CurveView(profile: store.playing, enabled: store.enabled, height: 100)
+      CurveView(profile: store.playing, enabled: store.enabled, height: 100,
+                spectrum: audio.spectrum, markers: markers, hovered: $hoveredFilter)
       equalizer
       PreampRow(store: store)
     }
@@ -266,9 +270,14 @@ struct PanelView: View {
 
       switch profile.mode {
       case .graphic: faderCard
-      case .parametric: ExpertTable(store: store)
+      case .parametric: ExpertTable(store: store, hovered: $hoveredFilter)
       }
     }
+  }
+
+  /// The dots on the curve: every band, or every Expert filter in stored order.
+  private var markers: [EQFilter] {
+    profile.mode == .graphic ? profile.bandFilters : profile.expertFilters
   }
 
   private var mode: Binding<EQMode> {
@@ -291,7 +300,11 @@ struct PanelView: View {
       ForEach(0..<10, id: \.self) { index in
         BandFader(label: EQBand.labels[index],
                   value: profile.gains[safe: index] ?? 0,
-                  range: -15...15) { value in
+                  range: -15...15,
+                  highlighted: hoveredFilter == index,
+                  onHover: { inside in
+                    if inside { hoveredFilter = index } else if hoveredFilter == index { hoveredFilter = nil }
+                  }) { value in
           var updated = store.selected
           updated.setGain(value, at: index)
           store.update(updated)

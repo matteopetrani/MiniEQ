@@ -10,6 +10,8 @@ import SwiftUI
 /// opens the first one and ⇧⇥ the last.
 struct ExpertTable: View {
   @ObservedObject var store: ProfileStore
+  /// The filter under the pointer here or on the curve (index into the stored list).
+  @Binding var hovered: Int?
 
   private var filters: [EQFilter] { store.selected.expertFilters }
 
@@ -158,6 +160,15 @@ struct ExpertTable: View {
       .help("Remove filter")
     }
     .frame(height: Self.rowHeight)
+    .background(
+      RoundedRectangle(cornerRadius: 5, style: .continuous)
+        .fill(Palette.accent.opacity(hovered == index ? 0.12 : 0))
+        .padding(.horizontal, -4)
+    )
+    .contentShape(Rectangle())
+    .onHover { inside in
+      if inside { hovered = index } else if hovered == index { hovered = nil }
+    }
   }
 
   private func number(_ field: Field, value: Double, range: ClosedRange<Double>,

@@ -26,6 +26,12 @@ final class EQProcessor: @unchecked Sendable {
   /// Transposed direct form II state: [channel][section][z1, z2].
   private let state: UnsafeMutablePointer<Double>
 
+  /// The processed signal, for the spectrum display.
+  let spectrumFeed = SpectrumFeed()
+  private static let maxMonoFrames = 4096
+  /// Mono mix of the first two output channels, for `spectrumFeed`.
+  private let mono: UnsafeMutablePointer<Float>
+
   init() {
     lock = .allocate(capacity: 1)
     lock.initialize(to: os_unfair_lock())
@@ -35,6 +41,8 @@ final class EQProcessor: @unchecked Sendable {
     active.initialize(repeating: .identity, count: Self.maxSections)
     state = .allocate(capacity: Self.maxChannels * Self.maxSections * 2)
     state.initialize(repeating: 0, count: Self.maxChannels * Self.maxSections * 2)
+    mono = .allocate(capacity: Self.maxMonoFrames)
+    mono.initialize(repeating: 0, count: Self.maxMonoFrames)
   }
 
   deinit {
@@ -42,6 +50,7 @@ final class EQProcessor: @unchecked Sendable {
     pending.deallocate()
     active.deallocate()
     state.deallocate()
+    mono.deallocate()
   }
 
   /// Any thread. A bypassed EQ passes audio through at unity gain.
@@ -108,6 +117,9 @@ final class EQProcessor: @unchecked Sendable {
     let startGain = currentGain
     let endGain = targetGain
     let sections = activeCount
+    let analyze = spectrumFeed.isEnabled
+    var monoFrames = 0
+    var monoChannels = 0
 
     var channel = 0
     for index in 0..<outputs.count {
@@ -139,9 +151,23 @@ final class EQProcessor: @unchecked Sendable {
           out[frame * channels + k] = Float(x)
         }
         for frame in frames..<outFrames { out[frame * channels + k] = 0 }
+
+        if analyze && c < 2 {
+          let count = min(outFrames, Self.maxMonoFrames)
+          if c == 0 {
+            for frame in 0..<count { mono[frame] = out[frame * channels + k] }
+            monoFrames = count
+          } else {
+            for frame in 0..<min(count, monoFrames) { mono[frame] += out[frame * channels + k] }
+          }
+          monoChannels += 1
+        }
       }
       channel += channels
     }
     currentGain = endGain
+    if monoFrames > 0 {
+      spectrumFeed.write(mono, count: monoFrames, scale: monoChannels > 1 ? 0.5 : 1)
+    }
   }
 }

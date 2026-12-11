@@ -60,14 +60,42 @@ extension View {
   }
 }
 
-/// The response curve: log frequency axis, ±15 dB.
+/// The response curve: log frequency axis, ±15 dB. With a `spectrum`, the
+/// live output spectrum is drawn behind it on its own level scale.
+/// `markers` are drawn as dots on the curve, one per band or filter; the one
+/// at `hovered` (set by the faders or Expert rows, or by hovering the dot
+/// itself) is enlarged, labelled and shows its own response.
 struct CurveView: View {
   var profile: Profile
   var enabled: Bool
   var height: CGFloat = 104
+  var spectrum: SpectrumAnalyzer? = nil
+  var markers: [EQFilter] = []
+  var hovered: Binding<Int?> = .constant(nil)
 
   private let minDB: Double = -15
   private let maxDB: Double = 15
+
+  private func xPosition(_ frequency: Double, width: Double) -> Double {
+    let t = log(Swift.max(20, Swift.min(20_000, frequency)) / 20) / log(1000)
+    return t * width
+  }
+
+  private func yPosition(_ db: Double, height: Double) -> Double {
+    let clamped = Swift.max(minDB, Swift.min(maxDB, db))
+    return (maxDB - clamped) / (maxDB - minDB) * height
+  }
+
+  private func markerPoint(_ filter: EQFilter, in size: CGSize) -> CGPoint {
+    let db = enabled ? profile.responseDB(at: filter.frequency) : 0
+    return CGPoint(x: xPosition(filter.frequency, width: size.width),
+                   y: yPosition(db, height: size.height))
+  }
+
+  private var highlighted: Int? {
+    guard let index = hovered.wrappedValue, markers.indices.contains(index) else { return nil }
+    return index
+  }
 
   var body: some View {
     Canvas { context, size in
@@ -121,8 +149,17 @@ struct CurveView: View {
       // Glow
       context.stroke(path, with: .color(Palette.accent.opacity(enabled ? 0.25 : 0)),
                      style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+
+      drawMarkers(in: &context, size: size)
     }
+    .overlay { markerOverlay }
     .frame(height: height)
+    .background {
+      if let spectrum = spectrum {
+        SpectrumLayer(analyzer: spectrum)
+          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+      }
+    }
     .background(
       RoundedRectangle(cornerRadius: 12, style: .continuous)
         .fill(Color.primary.opacity(0.05))
@@ -132,6 +169,161 @@ struct CurveView: View {
         .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
     )
     .animation(.easeInOut(duration: 0.22), value: profile)
+  }
+}
+
+extension CurveView {
+  /// The hovered filter's own response, then a dot per filter on the curve.
+  fileprivate func drawMarkers(in context: inout GraphicsContext, size: CGSize) {
+    guard !markers.isEmpty else { return }
+    let zeroY = size.height / 2
+
+    if let index = highlighted, enabled {
+      let filter = markers[index]
+      var own = Path()
+      own.move(to: CGPoint(x: 0, y: zeroY))
+      let points = 160
+      for step in 0...points {
+        let t = Double(step) / Double(points)
+        let db = filter.responseDB(at: 20 * pow(1000, t))
+        own.addLine(to: CGPoint(x: t * size.width, y: yPosition(db, height: size.height)))
+      }
+      own.addLine(to: CGPoint(x: size.width, y: zeroY))
+      own.closeSubpath()
+      context.fill(own, with: .color(Palette.accentDeep.opacity(0.22)))
+    }
+
+    for (index, filter) in markers.enumerated() where index != highlighted {
+      let point = markerPoint(filter, in: size)
+      let dot = Path(ellipseIn: CGRect(x: point.x - 3, y: point.y - 3, width: 6, height: 6))
+      context.fill(dot, with: .color(Palette.accentDeep.opacity(enabled ? 0.9 : 0.35)))
+      context.stroke(dot, with: .color(.primary.opacity(0.35)), lineWidth: 0.5)
+    }
+    if let index = highlighted {
+      let point = markerPoint(markers[index], in: size)
+      let halo = Path(ellipseIn: CGRect(x: point.x - 9, y: point.y - 9, width: 18, height: 18))
+      context.fill(halo, with: .color(Palette.accentDeep.opacity(0.25)))
+      let dot = Path(ellipseIn: CGRect(x: point.x - 5, y: point.y - 5, width: 10, height: 10))
+      context.fill(dot, with: .color(Palette.accentDeep))
+      context.stroke(dot, with: .color(.white), lineWidth: 1.5)
+    }
+  }
+
+  /// Hovering near a dot highlights it (and its fader or row); the
+  /// highlighted one gets a label with its settings.
+  @ViewBuilder
+  fileprivate var markerOverlay: some View {
+    if !markers.isEmpty {
+      GeometryReader { geo in
+        ZStack(alignment: .topLeading) {
+          Color.clear
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+              switch phase {
+              case .active(let location):
+                let nearest = markers.indices.min { a, b in
+                  distance(markerPoint(markers[a], in: geo.size), location)
+                    < distance(markerPoint(markers[b], in: geo.size), location)
+                }
+                if let nearest = nearest,
+                   distance(markerPoint(markers[nearest], in: geo.size), location) < 16 {
+                  if hovered.wrappedValue != nearest { hovered.wrappedValue = nearest }
+                } else if hovered.wrappedValue != nil {
+                  hovered.wrappedValue = nil
+                }
+              case .ended:
+                hovered.wrappedValue = nil
+              }
+            }
+
+          if let index = highlighted {
+            let point = markerPoint(markers[index], in: geo.size)
+            MarkerLabel(filter: markers[index])
+              .fixedSize()
+              .alignmentGuide(.leading) { d in
+                let x = point.x - d.width / 2
+                return -Swift.max(4, Swift.min(geo.size.width - d.width - 4, x))
+              }
+              .alignmentGuide(.top) { d in
+                // Above the dot, or below it when it sits near the top.
+                let y = point.y > d.height + 14 ? point.y - d.height - 10 : point.y + 10
+                return -y
+              }
+              .allowsHitTesting(false)
+          }
+        }
+      }
+    }
+  }
+
+  private func distance(_ a: CGPoint, _ b: CGPoint) -> CGFloat {
+    hypot(a.x - b.x, a.y - b.y)
+  }
+}
+
+/// "1 kHz · +3.0 dB", with the type and Q for Expert filters.
+private struct MarkerLabel: View {
+  let filter: EQFilter
+
+  var body: some View {
+    Text(text)
+      .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+      .monospacedDigit()
+      .padding(.horizontal, 6)
+      .padding(.vertical, 2.5)
+      .background(.regularMaterial, in: Capsule())
+      .overlay(Capsule().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+  }
+
+  private var text: String {
+    let f = filter.frequency
+    let frequency = f >= 1000
+      ? String(format: f >= 10_000 || f.truncatingRemainder(dividingBy: 1000) == 0 ? "%.0f kHz" : "%.1f kHz", f / 1000)
+      : String(format: "%.0f Hz", f)
+    var parts = [frequency]
+    if filter.type.usesGain { parts.append(String(format: "%+.1f dB", filter.gain)) }
+    if filter.type != .peak || filter.q != EQBand.q {
+      parts.insert(filter.type.displayName, at: 0)
+      parts.append(String(format: "Q %.2f", filter.q))
+    }
+    return parts.joined(separator: " · ")
+  }
+}
+
+/// The live spectrum as a soft filled area rising from the bottom edge. It
+/// observes the analyzer by itself, so its 30 Hz updates redraw only this layer.
+struct SpectrumLayer: View {
+  @ObservedObject var analyzer: SpectrumAnalyzer
+
+  /// Level scale: dBFS at the bottom and top edges.
+  private let floorDB: Float = -90
+  private let topDB: Float = -6
+
+  var body: some View {
+    Canvas { context, size in
+      guard analyzer.hasSignal else { return }
+      let levels = analyzer.levels
+      let last = levels.count - 1
+      var line = Path()
+      for (index, level) in levels.enumerated() {
+        let t = Double(index) / Double(last)
+        let clamped = Swift.max(floorDB, Swift.min(topDB, level))
+        let y = Double((topDB - clamped) / (topDB - floorDB)) * size.height
+        let point = CGPoint(x: t * size.width, y: y)
+        if index == 0 { line.move(to: point) } else { line.addLine(to: point) }
+      }
+      var area = line
+      area.addLine(to: CGPoint(x: size.width, y: size.height))
+      area.addLine(to: CGPoint(x: 0, y: size.height))
+      area.closeSubpath()
+      context.fill(area, with: .linearGradient(
+        Gradient(colors: [Color.primary.opacity(0.14), Color.primary.opacity(0.04)]),
+        startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height)))
+      context.stroke(line, with: .color(.primary.opacity(0.18)),
+                     style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+    }
+    .allowsHitTesting(false)
+    .accessibilityHidden(true)
   }
 }
 
@@ -522,6 +714,9 @@ struct BandFader: View {
   let label: String
   let value: Double
   let range: ClosedRange<Double>
+  /// Its dot on the curve is highlighted (hovering either one).
+  var highlighted = false
+  var onHover: (Bool) -> Void = { _ in }
   let onChange: (Double) -> Void
 
   var body: some View {
@@ -530,10 +725,12 @@ struct BandFader: View {
       Fader(value: value, range: range, onChange: onChange)
         .accessibilityLabel("\(label) Hz")
       Text(label)
-        .font(.system(size: 10, weight: .medium, design: .rounded))
-        .foregroundStyle(.secondary)
+        .font(.system(size: 10, weight: highlighted ? .bold : .medium, design: .rounded))
+        .foregroundStyle(highlighted ? Palette.accent : .secondary)
     }
     .frame(minWidth: 22)
+    .contentShape(Rectangle())
+    .onHover(perform: onHover)
   }
 }
 

@@ -10,6 +10,8 @@ final class AudioEngineController: ObservableObject {
   @Published private(set) var message = "Starting…"
 
   private let processor = EQProcessor()
+  /// Live spectrum of what plays (after the EQ); active while the panel is open.
+  let spectrum: SpectrumAnalyzer
   private let pipeline: AudioPipeline
   private var defaultOutputListener = DefaultOutputListener()
   private var rebuildWork: DispatchWorkItem?
@@ -20,10 +22,12 @@ final class AudioEngineController: ObservableObject {
   private var generation = 0
 
   init() {
+    spectrum = SpectrumAnalyzer(feed: processor.spectrumFeed)
     pipeline = AudioPipeline(processor: processor)
     pipeline.onSampleRateChange = { [weak self] rate in
       Task { @MainActor in
         self?.sampleRate = rate
+        self?.spectrum.sampleRate = rate
         self?.pushSettings()
       }
     }
@@ -81,6 +85,7 @@ final class AudioEngineController: ObservableObject {
         switch result {
         case .success(let rate):
           self.sampleRate = rate
+          self.spectrum.sampleRate = rate
           self.pushSettings()
           self.isRunning = true
           self.message = "Active"

@@ -214,6 +214,7 @@ final class StatusItemController {
     NSApp.activate(ignoringOtherApps: true)
     panel.makeKeyAndOrderFront(nil)
     panel.makeFirstResponder(nil)
+    audio.spectrum.isActive = true
     panel.invalidateShadow()
 
     outsideMonitor = NSEvent.addGlobalMonitorForEvents(
@@ -264,6 +265,7 @@ final class StatusItemController {
     panelState.showBrowser = false
     panelState.iconTarget = nil
     panel?.orderOut(nil)
+    audio.spectrum.isActive = false
     if let monitor = outsideMonitor {
       NSEvent.removeMonitor(monitor)
       outsideMonitor = nil
