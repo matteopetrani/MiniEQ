@@ -1,14 +1,10 @@
 import Foundation
 import CoreAudio
-import AppKit
-import AVFoundation
 
 struct AudioDevice: Identifiable, Hashable {
   let id: AudioDeviceID
   let uid: String
   let name: String
-  let hasOutput: Bool
-  let transport: UInt32
 }
 
 enum AudioHardware {
@@ -48,17 +44,6 @@ enum AudioHardware {
     stringProperty(id, kAudioDevicePropertyDeviceUID)
   }
 
-  static func deviceID(forUID uid: String) -> AudioDeviceID? {
-    allDevices().first(where: { $0.uid == uid })?.id
-  }
-
-  static func hasOutputStreams(_ id: AudioDeviceID) -> Bool {
-    var addr = address(kAudioDevicePropertyStreams, kAudioObjectPropertyScopeOutput)
-    var size: UInt32 = 0
-    guard AudioObjectGetPropertyDataSize(id, &addr, 0, nil, &size) == noErr else { return false }
-    return size > 0
-  }
-
   static func allDevices() -> [AudioDevice] {
     var addr = address(kAudioHardwarePropertyDevices)
     var size: UInt32 = 0
@@ -70,8 +55,7 @@ enum AudioHardware {
     return ids.compactMap { id in
       guard let uid = deviceUID(id),
             let name = stringProperty(id, kAudioObjectPropertyName) else { return nil }
-      let transport: UInt32 = property(id, kAudioDevicePropertyTransportType, default: 0)
-      return AudioDevice(id: id, uid: uid, name: name, hasOutput: hasOutputStreams(id), transport: transport)
+      return AudioDevice(id: id, uid: uid, name: name)
     }
   }
 
@@ -81,16 +65,6 @@ enum AudioHardware {
     var size = UInt32(MemoryLayout<AudioDeviceID>.size)
     AudioObjectGetPropertyData(systemObject, &addr, 0, nil, &size, &device)
     return device
-  }
-
-  static func setCurrentDevice(_ device: AudioDeviceID, on unit: AudioUnit) {
-    var value = device
-    AudioUnitSetProperty(unit,
-                         kAudioOutputUnitProperty_CurrentDevice,
-                         kAudioUnitScope_Global,
-                         0,
-                         &value,
-                         UInt32(MemoryLayout<AudioDeviceID>.size))
   }
 
   /// Total channels across a device's input or output streams.
@@ -171,38 +145,4 @@ enum AudioHardware {
     var addr = address(kAudioDevicePropertyNominalSampleRate)
     AudioObjectRemovePropertyListenerBlock(id, &addr, DispatchQueue.global(qos: .userInitiated), block)
   }
-
-  static var defaultOutputName: String {
-    let id = defaultOutputDevice
-    return stringProperty(id, kAudioObjectPropertyName) ?? "No output"
-  }
-}
-
-final class DefaultOutputListener {
-  private var block: AudioObjectPropertyListenerBlock?
-
-  func start(_ handler: @escaping () -> Void) {
-    stop()
-    var addr = AudioObjectPropertyAddress(
-      mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-      mScope: kAudioObjectPropertyScopeGlobal,
-      mElement: kAudioObjectPropertyElementMain
-    )
-    let block: AudioObjectPropertyListenerBlock = { _, _ in DispatchQueue.main.async { handler() } }
-    self.block = block
-    AudioObjectAddPropertyListenerBlock(AudioHardware.systemObject, &addr, DispatchQueue.main, block)
-  }
-
-  func stop() {
-    guard let block = block else { return }
-    var addr = AudioObjectPropertyAddress(
-      mSelector: kAudioHardwarePropertyDefaultOutputDevice,
-      mScope: kAudioObjectPropertyScopeGlobal,
-      mElement: kAudioObjectPropertyElementMain
-    )
-    AudioObjectRemovePropertyListenerBlock(AudioHardware.systemObject, &addr, DispatchQueue.main, block)
-    self.block = nil
-  }
-
-  deinit { stop() }
 }

@@ -13,13 +13,13 @@ final class AudioEngineController: ObservableObject {
   /// Live spectrum of what plays (after the EQ); active while the panel is open.
   let spectrum: SpectrumAnalyzer
   private let pipeline: AudioPipeline
-  private var defaultOutputListener = DefaultOutputListener()
-  private var rebuildWork: DispatchWorkItem?
   private var currentProfile: Profile?
   private var eqEnabled = true
   private var sampleRate: Double = 48_000
   /// Bumped on every start/stop so late results from an older attempt are ignored.
   private var generation = 0
+  /// Set by the first `startIfNeeded`; until then output changes are ignored.
+  private var following = false
 
   init() {
     spectrum = SpectrumAnalyzer(feed: processor.spectrumFeed)
@@ -30,9 +30,6 @@ final class AudioEngineController: ObservableObject {
         self?.spectrum.sampleRate = rate
         self?.pushSettings()
       }
-    }
-    defaultOutputListener.start { [weak self] in
-      Task { @MainActor in self?.systemOutputChanged() }
     }
   }
 
@@ -56,13 +53,14 @@ final class AudioEngineController: ObservableObject {
 
   /// Starts following the system output. Safe to call repeatedly.
   func startIfNeeded() {
+    following = true
     guard !isRunning else { return }
     start()
   }
 
   /// Releases the tap, which gives the original audio back to the system.
   func stop() {
-    rebuildWork?.cancel()
+    following = false
     generation += 1
     pipeline.stop()
     isRunning = false
@@ -97,17 +95,11 @@ final class AudioEngineController: ObservableObject {
     }
   }
 
-  private func scheduleRebuild() {
-    rebuildWork?.cancel()
-    let work = DispatchWorkItem { [weak self] in
-      Task { @MainActor in self?.start() }
-    }
-    rebuildWork = work
-    DispatchQueue.main.asyncAfter(deadline: .now() + 0.35, execute: work)
-  }
-
-  private func systemOutputChanged() {
-    scheduleRebuild()
+  /// The system output changed (already debounced by `OutputRouteWatcher`):
+  /// rebuild on it, once the first start has happened.
+  func outputChanged() {
+    guard following else { return }
+    start()
   }
 }
 

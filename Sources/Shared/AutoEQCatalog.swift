@@ -47,8 +47,6 @@ struct AutoEQProfile: Decodable, Identifiable {
 /// The embedded catalog, built by `scripts/fetch-autoeq-catalog.py`.
 enum AutoEQCatalog {
   struct Document: Decodable {
-    let version: Int
-    let count: Int
     let profiles: [AutoEQProfile]
   }
 

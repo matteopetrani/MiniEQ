@@ -17,10 +17,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       audio.apply(profile: profile, enabled: enabled)
     }
     audio.apply(profile: store.playing, enabled: store.enabled)
-    // Each output (speakers, headphone jack, a USB or Bluetooth device) gets
-    // back the profile last selected on it.
+    // Follow the system output: the pipeline moves to it, and each output
+    // (speakers, headphone jack, a USB or Bluetooth device) gets back the
+    // profile last selected on it.
     outputRoutes.start { route in
-      MainActor.assumeIsolated { store.outputChanged(to: route) }
+      MainActor.assumeIsolated {
+        store.outputChanged(to: route)
+        audio.outputChanged()
+      }
     }
 
     status = StatusItemController(store: store, audio: audio)

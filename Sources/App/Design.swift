@@ -9,7 +9,6 @@ enum Palette {
   static let accentDeep = accent
   /// Glyph colour on top of the accent.
   static let onAccent = Color.white
-  static let danger = Color(red: 1.0, green: 0.42, blue: 0.42)
 
   static var accentGradient: LinearGradient {
     LinearGradient(colors: [accent, accentDeep], startPoint: .top, endPoint: .bottom)
@@ -34,11 +33,6 @@ enum Palette {
       let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
       return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: c.3)
     })
-  }
-
-  static var curveGradient: LinearGradient {
-    LinearGradient(colors: [accent.opacity(0.55), accentDeep.opacity(0.05)],
-                   startPoint: .top, endPoint: .bottom)
   }
 }
 

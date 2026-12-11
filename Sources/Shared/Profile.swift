@@ -28,8 +28,6 @@ struct Profile: Identifiable, Codable, Equatable {
     case id, name, preamp, gains, filters, mode, isAutoEQ, iconFile, createdAt
   }
 
-  var maxBandGain: Double { gains.max() ?? 0 }
-
   /// The response that actually plays, used by the curve display.
   func responseDB(at frequency: Double) -> Double {
     preamp + effectiveFilters.reduce(0) { $0 + $1.responseDB(at: frequency) }
