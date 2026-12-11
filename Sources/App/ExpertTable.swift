@@ -53,7 +53,6 @@ struct ExpertTable: View {
       .foregroundStyle(.secondary)
       .padding(.bottom, 5)
 
-      Divider()
 
       if filters.isEmpty {
         Text("No filters. Add one with + Filter.")
