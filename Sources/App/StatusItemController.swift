@@ -348,10 +348,10 @@ struct HUDView: View {
       }
       VStack(alignment: .leading, spacing: 1) {
         Text(profile.name)
-          .roundedFont(11.5, weight: .semibold)
+          .panelFont(11.5, weight: .semibold)
           .lineLimit(1)
         Text(enabled ? "Profile \(position) of \(total)" : "Bypassed")
-          .roundedFont(9)
+          .panelFont(9)
           .foregroundStyle(.secondary)
       }
       Spacer(minLength: 0)

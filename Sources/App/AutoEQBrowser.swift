@@ -59,11 +59,11 @@ struct AutoEQBrowser: View {
       .help("Back to the equalizer")
 
       VStack(alignment: .leading, spacing: 1) {
-        Text("AutoEQ Library").roundedFont(13.5, weight: .bold)
+        Text("AutoEQ Library").panelFont(13.5, weight: .bold)
         Text(AutoEQCatalog.isAvailable
              ? "\(AutoEQCatalog.count.formatted()) measurements from AutoEq"
              : "Catalog unavailable")
-          .roundedFont(9.5)
+          .panelFont(9.5)
           .foregroundStyle(.secondary)
       }
 
@@ -71,7 +71,7 @@ struct AutoEQBrowser: View {
 
       if !query.isEmpty {
         Text("\(totalShown) shown")
-          .roundedFont(9)
+          .panelFont(9)
           .foregroundStyle(.secondary)
       }
     }
@@ -85,7 +85,7 @@ struct AutoEQBrowser: View {
 
       TextField("Search headphones, brand or source", text: $query)
         .textFieldStyle(.plain)
-        .font(.system(size: 12, weight: .medium, design: .rounded))
+        .font(.system(size: 12, weight: .medium))
         .focused($searchFocused)
 
       if !query.isEmpty {
@@ -134,9 +134,9 @@ struct AutoEQBrowser: View {
         .font(.system(size: 26, weight: .light))
         .foregroundStyle(Palette.accent.opacity(0.8))
       Text("Find your headphones")
-        .roundedFont(12, weight: .semibold)
+        .panelFont(12, weight: .semibold)
       Text("Start typing a model, then pick the measurement you trust.")
-        .roundedFont(10)
+        .panelFont(10)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
         .frame(maxWidth: 240)
@@ -147,7 +147,7 @@ struct AutoEQBrowser: View {
             query = suggestion
           } label: {
             Text(suggestion)
-              .roundedFont(9.5, weight: .medium)
+              .panelFont(9.5, weight: .medium)
               .padding(.horizontal, 9)
               .padding(.vertical, 5)
               .glassPill()
@@ -165,9 +165,9 @@ struct AutoEQBrowser: View {
   private func message(_ title: String, detail: String) -> some View {
     VStack(spacing: 8) {
       Spacer(minLength: 24)
-      Text(title).roundedFont(12, weight: .semibold)
+      Text(title).panelFont(12, weight: .semibold)
       Text(detail)
-        .roundedFont(10)
+        .panelFont(10)
         .foregroundStyle(.secondary)
         .multilineTextAlignment(.center)
         .frame(maxWidth: 250)
@@ -179,13 +179,13 @@ struct AutoEQBrowser: View {
   private var footer: some View {
     HStack(spacing: 5) {
       Text("Profiles from")
-        .roundedFont(10)
+        .panelFont(10)
         .foregroundStyle(.secondary)
       Text("AutoEq")
-        .roundedFont(10, weight: .semibold)
+        .panelFont(10, weight: .semibold)
         .foregroundStyle(.secondary)
       Text("· measurements © their publishers · MIT")
-        .roundedFont(10)
+        .panelFont(10)
         .foregroundStyle(.secondary)
       Spacer(minLength: 0)
     }
@@ -233,10 +233,10 @@ private struct ResultRow: View {
 
         VStack(alignment: .leading, spacing: 1.5) {
           Text(profile.model)
-            .roundedFont(11.5, weight: .semibold)
+            .panelFont(11.5, weight: .semibold)
             .lineLimit(1)
           Text("\(profile.brand) · \(profile.source) · \(profile.category)")
-            .roundedFont(9)
+            .panelFont(9)
             .foregroundStyle(.secondary)
             .lineLimit(1)
         }
@@ -244,7 +244,7 @@ private struct ResultRow: View {
         Spacer(minLength: 4)
 
         Text(String(format: "%+.1f", profile.preamp))
-          .roundedFont(10)
+          .panelFont(10)
           .monospacedDigit()
           .foregroundStyle(.secondary)
       }

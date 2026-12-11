@@ -32,7 +32,7 @@ struct PanelView: View {
         IconPicker(store: store, profileID: id) { state.iconTarget = nil }
       } else {
         equalizerScreen
-          .padding(16)
+          .padding(10)
       }
     }
     .frame(width: 372)
@@ -67,133 +67,131 @@ struct PanelView: View {
   }
 
   private var equalizerScreen: some View {
-    VStack(alignment: .leading, spacing: 14) {
-      header
-      profileRow
-      CurveView(profile: store.playing, enabled: store.enabled, height: 100,
-                spectrum: audio.spectrum, markers: markers, hovered: $hoveredFilter)
-      equalizer
-      PreampRow(store: store)
+    VStack(alignment: .leading, spacing: 10) {
+      topRow
+      profilesModule
+      equalizerModule
+      PreampModule(store: store)
     }
   }
 
-  // MARK: - Header
+  // MARK: - Top row
 
-  private var header: some View {
+  /// Like Control Center's first row: a wide module with the main switch, and
+  /// two square buttons.
+  private var topRow: some View {
     HStack(spacing: 10) {
-      // The app icon; its canvas has a 10% margin, so 32 pt shows a ~26 pt body.
-      Image(nsImage: NSApp.applicationIconImage)
-        .resizable()
-        .interpolation(.high)
-        .frame(width: 32, height: 32)
-        .padding(-3)
-        .accessibilityHidden(true)
+      statusModule
+      SquareTile(title: "AutoEQ", systemImage: "magnifyingglass") { state.showBrowser = true }
+        .help("Browse the AutoEQ headphone library")
+      importTile
+    }
+    .frame(height: Self.topRowHeight)
+  }
 
-      VStack(alignment: .leading, spacing: 1) {
-        Text("MiniEQ").roundedFont(14, weight: .bold)
-        // Only when something needs attention: connecting, or an error.
-        if !audio.isRunning {
-          HStack(spacing: 6) {
-            Text(audio.message)
-              .roundedFont(10.5)
-              .foregroundStyle(.secondary)
-              .lineLimit(2)
-            Button("Retry") { audio.startIfNeeded() }
-              .buttonStyle(.link)
-              .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-          }
-        }
-      }
+  static let topRowHeight: CGFloat = 64
 
-      Spacer()
-
+  private var statusModule: some View {
+    HStack(spacing: 10) {
       Button {
         store.toggleEnabled()
       } label: {
-        Image(systemName: store.enabled ? "power" : "poweroff")
-          .font(.system(size: 12, weight: .semibold))
-          .foregroundStyle(store.enabled ? Palette.accent : Color.secondary)
-          .frame(width: 26, height: 26)
-          .glassCircle()
+        Image(systemName: "power")
+          .font(.system(size: 13, weight: .semibold))
+          .frame(width: 30, height: 30)
+          .controlCircle(on: store.enabled)
+          .contentShape(Circle())
       }
       .buttonStyle(.plain)
       .help(store.enabled ? "Bypass EQ" : "Enable EQ")
 
-      Menu {
-        Button("Rename…") {
-          renameTarget = profile
-          renameText = profile.name
-        }
-        Button("Icon…") { state.iconTarget = profile.id }
-        Button("Duplicate") {
-          var copy = profile
-          copy.id = UUID()
-          copy.name += " copy"
-          copy.createdAt = Date()
-          store.add(copy)
-        }
-        // Resets only the equalizer that plays; the other one is kept.
-        switch profile.mode {
-        case .graphic:
-          Button("Reset Bands") {
-            var reset = profile
-            reset.gains = Array(repeating: 0, count: 10)
-            reset.preamp = 0
-            store.update(reset)
+      VStack(alignment: .leading, spacing: 1) {
+        Text("MiniEQ").moduleTitle()
+        if audio.isRunning {
+          Text(store.enabled ? profile.name : "Bypassed")
+            .panelFont(11)
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+        } else {
+          // Only when something needs attention: connecting, or an error.
+          HStack(spacing: 4) {
+            Text(audio.message)
+              .panelFont(11)
+              .foregroundStyle(.secondary)
+              .lineLimit(1)
+            Button("Retry") { audio.startIfNeeded() }
+              .buttonStyle(.link)
+              .font(.system(size: 11, weight: .semibold))
           }
-        case .parametric:
-          Button("Reset Filters") {
-            var reset = profile
-            reset.setFilters(Profile.flat().bandFilters)
-            reset.preamp = 0
-            reset.isAutoEQ = false
-            store.update(reset)
-          }
+          .help(audio.message)
         }
-        Divider()
-        Button("Browse AutoEQ Library…") { state.showBrowser = true }
-        Button("Import AutoEQ File…") { showImporter = true }
-        Button("Paste AutoEQ") { pasteAutoEQ() }
-        Divider()
-        Button("Delete Profile", role: .destructive) { store.delete(profile.id) }
-          .disabled(store.profiles.count <= 1)
-        Divider()
-        Button("Quit MiniEQ") { NSApp.terminate(nil) }
-      } label: {
-        Image(systemName: "ellipsis")
-          .font(.system(size: 13, weight: .bold))
-          .foregroundStyle(.primary)
-          .frame(width: 26, height: 26)
-          .glassCircle()
       }
-      .menuStyle(.borderlessButton)
-      .menuIndicator(.hidden)
-      .frame(width: 26)
+
+      Spacer(minLength: 0)
+      moreMenu
     }
+    .padding(.leading, 12)
+    .padding(.trailing, 6)
+    .frame(maxWidth: .infinity, maxHeight: .infinity)
+    .glassCard()
+  }
+
+  /// App-level commands only: the profile actions live with the profiles,
+  /// and the AutoEQ library and import have their own buttons.
+  private var moreMenu: some View {
+    Menu {
+      Button("Quit MiniEQ") { NSApp.terminate(nil) }
+    } label: {
+      Image(systemName: "ellipsis")
+        .font(.system(size: 13, weight: .semibold))
+        .foregroundStyle(.secondary)
+    }
+    .menuStyle(.borderlessButton)
+    .menuIndicator(.hidden)
+    .frame(width: 26, height: 26)
+    .help("More")
+  }
+
+  /// Import from a file or from the clipboard, as a square tile.
+  private var importTile: some View {
+    Menu {
+      Button("From File…") { showImporter = true }
+      Button("Paste from Clipboard") { pasteAutoEQ() }
+    } label: {
+      SquareTileLabel(title: "Import", systemImage: "square.and.arrow.down")
+    }
+    .menuStyle(.button)
+    .buttonStyle(.plain)
+    .menuIndicator(.hidden)
+    .frame(width: 64, height: Self.topRowHeight)
+    .help("Import an AutoEQ ParametricEQ.txt file, or paste its text")
   }
 
   // MARK: - Profiles
 
-  private var profileRow: some View {
-    VStack(alignment: .leading, spacing: 7) {
-      HStack {
-        Text("PROFILES")
-          .roundedFont(10, weight: .bold)
-          .tracking(0.6)
-          .foregroundStyle(.secondary)
+  private var profilesModule: some View {
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(alignment: .firstTextBaseline) {
+        Text("Profiles").moduleTitle()
         Spacer()
-        Text("drag to reorder · click the menu bar icon to cycle")
-          .roundedFont(10)
-          .foregroundStyle(.secondary)
+        Menu {
+          ProfileMenuItems(store: store, profile: profile,
+                           onRename: startRename, onIcon: { state.iconTarget = $0 })
+        } label: {
+          Image(systemName: "ellipsis")
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.secondary)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .frame(width: 26, height: 18)
+        .help("\(profile.name): rename, icon, duplicate, reset, delete")
       }
 
       ScrollView(.horizontal, showsIndicators: false) {
         HStack(spacing: 6) {
           ProfileChips(store: store,
-                       onRename: { item in
-                         renameTarget = item
-                         renameText = item.name
-                       },
+                       onRename: startRename,
                        onIcon: { state.iconTarget = $0 })
 
           Button {
@@ -204,75 +202,75 @@ struct PanelView: View {
             renameText = fresh.name
           } label: {
             Image(systemName: "plus")
-              .font(.system(size: 11, weight: .bold))
-              .foregroundStyle(.primary)
-              .frame(width: 24, height: 24)
-              .glassCircle()
+              .font(.system(size: 11, weight: .semibold))
+              .frame(width: 26, height: 26)
+              .controlCircle()
+              .contentShape(Circle())
           }
           .buttonStyle(.plain)
-
-          Button {
-            state.showBrowser = true
-          } label: {
-            HStack(spacing: 4) {
-              Image(systemName: "magnifyingglass")
-                .font(.system(size: 10, weight: .bold))
-              Text("AutoEQ").roundedFont(11, weight: .semibold)
-            }
-            .foregroundStyle(Palette.accent)
-            .padding(.horizontal, 9)
-            .padding(.vertical, 6)
-            .background(Capsule().fill(Palette.accent.opacity(0.12)))
-            .overlay(Capsule().strokeBorder(Palette.accent.opacity(0.6), lineWidth: 0.8))
-          }
-          .buttonStyle(.plain)
+          .help("New profile")
         }
         .padding(.vertical, 1)
       }
-      .frame(height: 30)
+      .frame(height: 28)
     }
+    .padding(12)
+    .glassCard()
+  }
+
+  private func startRename(_ item: Profile) {
+    renameTarget = item
+    renameText = item.name
   }
 
   // MARK: - Equalizer
 
-  /// Tabs for the profile's two equalizers. The selected tab is the one that
-  /// plays; editing one never changes the other.
-  private var equalizer: some View {
-    VStack(alignment: .leading, spacing: 8) {
+  /// The curve, then the tabs for the profile's two equalizers and the one
+  /// selected. The selected tab is the one that plays; editing one never
+  /// changes the other.
+  private var equalizerModule: some View {
+    VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
+        Text("Equalizer").moduleTitle()
+        Spacer()
+        if profile.mode == .parametric {
+          let count = profile.expertFilters.count
+          Text(count == 1 ? "1 filter" : "\(count) filters")
+            .panelFont(11)
+            .foregroundStyle(.secondary)
+          Button(action: addFilter) {
+            Image(systemName: "plus")
+              .font(.system(size: 10, weight: .semibold))
+              .frame(width: 22, height: 22)
+              .controlCircle()
+              .contentShape(Circle())
+          }
+          .buttonStyle(.plain)
+          .disabled(count >= EQProcessor.maxSections)
+          .help("Add filter")
+        }
         Picker("Equalizer", selection: mode) {
           Text("10 Bands").tag(EQMode.graphic)
           Text("Expert").tag(EQMode.parametric)
         }
         .pickerStyle(.segmented)
         .labelsHidden()
+        .controlSize(.small)
         .fixedSize()
         .help("The equalizer that plays. Each one keeps its own settings.")
-
-        Spacer()
-
-        if profile.mode == .parametric {
-          let count = profile.expertFilters.count
-          Text(count == 1 ? "1 filter" : "\(count) filters")
-            .roundedFont(10)
-            .foregroundStyle(.secondary)
-          Button(action: addFilter) {
-            Label("Filter", systemImage: "plus")
-              .font(.system(size: 11, weight: .semibold, design: .rounded))
-          }
-          .buttonStyle(.bordered)
-          .controlSize(.small)
-          .tint(Palette.accent)
-          .disabled(count >= EQProcessor.maxSections)
-        }
       }
-      .frame(height: 24)
+      .frame(height: 22)
+
+      CurveView(profile: store.playing, enabled: store.enabled, height: 100,
+                spectrum: audio.spectrum, markers: markers, hovered: $hoveredFilter)
 
       switch profile.mode {
-      case .graphic: faderCard
+      case .graphic: faders
       case .parametric: ExpertTable(store: store, hovered: $hoveredFilter)
       }
     }
+    .padding(12)
+    .glassCard()
   }
 
   /// The dots on the curve: every band, or every Expert filter in stored order.
@@ -291,12 +289,11 @@ struct PanelView: View {
     )
   }
 
-  /// Height of the band row: the dB values and labels take about 40 pt, the
-  /// faders the rest (twice the travel they had in the original 128 pt row).
-  private static let faderRowHeight: CGFloat = 216
+  /// Height of the band row: dB values, faders and labels.
+  private static let faderRowHeight: CGFloat = 200
 
-  private var faderCard: some View {
-    HStack(alignment: .bottom, spacing: 2) {
+  private var faders: some View {
+    HStack(alignment: .bottom, spacing: 0) {
       ForEach(0..<10, id: \.self) { index in
         BandFader(label: EQBand.labels[index],
                   value: profile.gains[safe: index] ?? 0,
@@ -312,10 +309,6 @@ struct PanelView: View {
       }
     }
     .frame(height: Self.faderRowHeight)
-    .padding(.horizontal, 2)
-    .padding(.top, 6)
-    .padding(.bottom, 4)
-    .glassCard(cornerRadius: 16)
   }
 
   private func addFilter() {
@@ -361,29 +354,37 @@ struct PanelView: View {
   }
 }
 
-/// Preamp fader and value, with the automatic-headroom checkbox.
-struct PreampRow: View {
+/// The preamp as a Control Center slider module: title and value on top, the
+/// automatic-headroom switch on the right.
+struct PreampModule: View {
   @ObservedObject var store: ProfileStore
 
   var body: some View {
     let auto = store.autoPreamp
     let value = store.playing.preamp
-    HStack(spacing: 8) {
-      Text("Preamp").roundedFont(11, weight: .medium).foregroundStyle(.secondary)
-      Fader(value: value, range: -24...12, vertical: false, onChange: set)
-        .frame(height: 22)
+    VStack(alignment: .leading, spacing: 8) {
+      HStack(spacing: 6) {
+        Text("Preamp").moduleTitle()
+        Spacer()
+        EditableDB(value: value, range: -24...12, width: 44, fontSize: 11, onChange: set)
+          .disabled(auto)
+        Text("dB").panelFont(11).foregroundStyle(.secondary)
+        Toggle("Auto", isOn: $store.autoPreamp)
+          .toggleStyle(.switch)
+          .controlSize(.mini)
+          .labelsHidden()
+          .padding(.leading, 6)
+        Text("Auto").panelFont(11).foregroundStyle(.secondary)
+      }
+      .help("Auto keeps the preamp at minus the curve's highest boost, so boosts never clip")
+      Fader(value: value, range: -24...12, vertical: false, thickness: 22,
+            origin: nil, icon: "speaker.wave.2.fill", onChange: set)
         .disabled(auto)
-        .opacity(auto ? 0.45 : 1)
+        .opacity(auto ? 0.55 : 1)
         .accessibilityLabel("Preamp")
-      EditableDB(value: value, range: -24...12, width: 44, fontSize: 10, onChange: set)
-        .disabled(auto)
-      Text("dB").roundedFont(10.5).foregroundStyle(.secondary)
-      Toggle("Auto", isOn: $store.autoPreamp)
-        .toggleStyle(.checkbox)
-        .font(.system(size: 11, weight: .medium, design: .rounded))
-        .help("Keep the preamp at minus the curve's highest boost, so boosts never clip")
     }
-    .padding(.horizontal, 2)
+    .padding(12)
+    .glassCard()
   }
 
   private func set(_ value: Double) {
@@ -393,3 +394,75 @@ struct PreampRow: View {
   }
 }
 
+/// A square Control Center button ("Stage Manager"): a glyph over a label.
+struct SquareTile: View {
+  let title: String
+  let systemImage: String
+  let action: () -> Void
+
+  var body: some View {
+    Button(action: action) {
+      SquareTileLabel(title: title, systemImage: systemImage)
+    }
+    .buttonStyle(.plain)
+  }
+}
+
+struct SquareTileLabel: View {
+  let title: String
+  let systemImage: String
+
+  var body: some View {
+    VStack(spacing: 5) {
+      Image(systemName: systemImage)
+        .font(.system(size: 17, weight: .regular))
+        .frame(height: 20)
+      Text(title).panelFont(11, weight: .medium)
+    }
+    .frame(width: 64, height: PanelView.topRowHeight)
+    .glassCard()
+    .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+  }
+}
+
+/// What can be done to one profile: the Profiles "…" menu (for the selected
+/// one) and each chip's context menu.
+struct ProfileMenuItems: View {
+  @ObservedObject var store: ProfileStore
+  let profile: Profile
+  var onRename: (Profile) -> Void
+  var onIcon: (UUID) -> Void
+
+  var body: some View {
+    Button("Rename…") { onRename(profile) }
+    Button("Icon…") { onIcon(profile.id) }
+    Button("Duplicate") {
+      var copy = profile
+      copy.id = UUID()
+      copy.name += " copy"
+      copy.createdAt = Date()
+      store.add(copy)
+    }
+    // Resets only the equalizer that plays; the other one is kept.
+    switch profile.mode {
+    case .graphic:
+      Button("Reset Bands") {
+        var reset = profile
+        reset.gains = Array(repeating: 0, count: 10)
+        reset.preamp = 0
+        store.update(reset)
+      }
+    case .parametric:
+      Button("Reset Filters") {
+        var reset = profile
+        reset.setFilters(Profile.flat().bandFilters)
+        reset.preamp = 0
+        reset.isAutoEQ = false
+        store.update(reset)
+      }
+    }
+    Divider()
+    Button("Delete Profile", role: .destructive) { store.delete(profile.id) }
+      .disabled(store.profiles.count <= 1)
+  }
+}

@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The row of profile chips. Click selects; dragging a chip sideways reorders
 /// the profiles (the order the menu bar click cycles through); the context
-/// menu has Rename, Icon and Move Left/Right.
+/// menu has the profile's actions (`ProfileMenuItems`) and Move Left/Right.
 struct ProfileChips: View {
   @ObservedObject var store: ProfileStore
   var onRename: (Profile) -> Void
@@ -45,8 +45,7 @@ struct ProfileChips: View {
         .zIndex(dragged ? 1 : 0)
         .simultaneousGesture(dragGesture(for: item, at: index))
         .contextMenu {
-          Button("Rename…") { onRename(item) }
-          Button("Icon…") { onIcon(item.id) }
+          ProfileMenuItems(store: store, profile: item, onRename: onRename, onIcon: onIcon)
           Divider()
           Button("Move Left") { move(item.id, to: index - 1) }
             .disabled(index == 0)

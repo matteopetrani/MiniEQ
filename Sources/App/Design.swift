@@ -1,22 +1,38 @@
 import SwiftUI
 
+/// Colours and surfaces modelled on Control Center: the system accent for
+/// anything that is on, light translucent modules on the panel material, and
+/// white-filled sliders on a darker track.
 enum Palette {
-  /// Teal accent: bright on dark backgrounds, deep enough on light ones to
-  /// keep small text and icons above 4.5:1 contrast.
-  static let accent = adaptive(dark: (0.36, 0.92, 0.86), light: (0.0, 0.45, 0.50))
-  static let accentDeep = adaptive(dark: (0.20, 0.62, 0.98), light: (0.04, 0.36, 0.78))
-  /// Glyph colour on top of the accent gradient.
-  static let onAccent = adaptive(dark: (0.05, 0.08, 0.10), light: (1, 1, 1))
+  /// The user's system accent colour, as Control Center uses for "on".
+  static let accent = Color(nsColor: .controlAccentColor)
+  static let accentDeep = accent
+  /// Glyph colour on top of the accent.
+  static let onAccent = Color.white
   static let danger = Color(red: 1.0, green: 0.42, blue: 0.42)
 
   static var accentGradient: LinearGradient {
     LinearGradient(colors: [accent, accentDeep], startPoint: .top, endPoint: .bottom)
   }
 
-  private static func adaptive(dark: (Double, Double, Double), light: (Double, Double, Double)) -> Color {
+  /// A module (Control Center "tile") on the panel material.
+  static let module = adaptive(dark: (1, 1, 1, 0.09), light: (1, 1, 1, 0.42))
+  static let moduleEdge = adaptive(dark: (1, 1, 1, 0.07), light: (0, 0, 0, 0.04))
+  /// A round control or chip that is off.
+  static let control = adaptive(dark: (1, 1, 1, 0.12), light: (0, 0, 0, 0.07))
+  /// Slider track and filled part.
+  static let track = adaptive(dark: (0, 0, 0, 0.30), light: (0, 0, 0, 0.13))
+  static let fill = adaptive(dark: (0.93, 0.93, 0.93, 1), light: (1, 1, 1, 1))
+  /// Glyph drawn inside the white slider fill.
+  static let onFill = adaptive(dark: (0.45, 0.45, 0.45, 1), light: (0.45, 0.45, 0.45, 1))
+  /// The curve's inset background inside its module.
+  static let inset = adaptive(dark: (0, 0, 0, 0.16), light: (0, 0, 0, 0.05))
+
+  private static func adaptive(dark: (Double, Double, Double, Double),
+                               light: (Double, Double, Double, Double)) -> Color {
     Color(nsColor: NSColor(name: nil) { appearance in
       let c = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
-      return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: 1)
+      return NSColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: c.3)
     })
   }
 
@@ -26,7 +42,8 @@ enum Palette {
   }
 }
 
-/// System glass: Liquid Glass on macOS 26, the system material before that.
+/// A module surface: Liquid Glass on macOS 26, where Control Center uses it;
+/// before that, the translucent tile of Control Center.
 struct NativeGlass<S: InsettableShape>: ViewModifier {
   var shape: S
 
@@ -36,27 +53,41 @@ struct NativeGlass<S: InsettableShape>: ViewModifier {
       content.glassEffect(.regular, in: shape)
     } else {
       content
-        .background(.regularMaterial, in: shape)
-        .overlay(shape.strokeBorder(Color(nsColor: .separatorColor), lineWidth: 0.5))
+        .background(Palette.module, in: shape)
+        .overlay(shape.strokeBorder(Palette.moduleEdge, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.06), radius: 1, y: 0.5)
     }
   }
 }
 
 extension View {
-  func glassCard(cornerRadius: CGFloat = 16) -> some View {
+  /// A Control Center module.
+  func glassCard(cornerRadius: CGFloat = 12) -> some View {
     modifier(NativeGlass(shape: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)))
   }
 
+  /// A round control that is off (Control Center's grey circle).
+  func controlCircle(on: Bool = false) -> some View {
+    background(Circle().fill(on ? Palette.accent : Palette.control))
+      .foregroundStyle(on ? Palette.onAccent : Color.primary)
+  }
+
   func glassPill() -> some View {
-    modifier(NativeGlass(shape: Capsule()))
+    background(Capsule().fill(Palette.control))
   }
 
   func glassCircle() -> some View {
-    modifier(NativeGlass(shape: Circle()))
+    controlCircle()
   }
 
-  func roundedFont(_ size: CGFloat, weight: Font.Weight = .medium) -> some View {
-    font(.system(size: size, weight: weight, design: .rounded))
+  /// The system font at a size, as Control Center uses.
+  func panelFont(_ size: CGFloat, weight: Font.Weight = .regular) -> some View {
+    font(.system(size: size, weight: weight))
+  }
+
+  /// A module title: "Display", "Sound".
+  func moduleTitle() -> some View {
+    font(.system(size: 13, weight: .semibold))
   }
 }
 
@@ -157,16 +188,12 @@ struct CurveView: View {
     .background {
       if let spectrum = spectrum {
         SpectrumLayer(analyzer: spectrum)
-          .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+          .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
       }
     }
     .background(
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .fill(Color.primary.opacity(0.05))
-    )
-    .overlay(
-      RoundedRectangle(cornerRadius: 12, style: .continuous)
-        .strokeBorder(Color.primary.opacity(0.10), lineWidth: 0.5)
+      RoundedRectangle(cornerRadius: 8, style: .continuous)
+        .fill(Palette.inset)
     )
     .animation(.easeInOut(duration: 0.22), value: profile)
   }
@@ -267,7 +294,7 @@ private struct MarkerLabel: View {
 
   var body: some View {
     Text(text)
-      .font(.system(size: 9.5, weight: .semibold, design: .rounded))
+      .font(.system(size: 9.5, weight: .semibold))
       .monospacedDigit()
       .padding(.horizontal, 6)
       .padding(.vertical, 2.5)
@@ -379,7 +406,7 @@ struct EditableNumber: View {
           .onTapGesture { begin() }
       }
     }
-    .font(.system(size: fontSize, weight: .semibold, design: .rounded))
+    .font(.system(size: fontSize, weight: .semibold))
     .monospacedDigit()
     .multilineTextAlignment(.center)
     .frame(width: width, height: fontSize + 5)
@@ -493,7 +520,7 @@ struct NumberField: NSViewRepresentable {
     field.lineBreakMode = .byClipping
     field.textColor = NSColor(Palette.accent)
     let base = NSFont.monospacedDigitSystemFont(ofSize: fontSize, weight: .semibold)
-    field.font = base.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor: $0, size: fontSize) } ?? base
+    field.font = base
     field.delegate = context.coordinator
     return field
   }
@@ -635,21 +662,26 @@ struct EditableDB: View {
   }
 }
 
-/// A fader that fills from 0 dB, with a knob that stays visible on light and
-/// dark glass alike. Click or drag anywhere on it to set the value.
+/// A Control Center slider: a thick capsule track, a white fill and a white
+/// knob at the end of the fill. The fill starts at `origin` (0 dB for the
+/// bands, the bottom of the range for the preamp). An optional `icon` sits
+/// inside the fill at the start, as the Display and Sound sliders show theirs.
+/// Click or drag anywhere on it to set the value.
 struct Fader: View {
   let value: Double
   let range: ClosedRange<Double>
   var vertical = true
-  var knob: CGFloat = 18
+  /// Track thickness, which is also the knob's diameter.
+  var thickness: CGFloat = 20
+  var origin: Double? = 0
+  var icon: String? = nil
   let onChange: (Double) -> Void
-
-  private let track: CGFloat = 4
 
   var body: some View {
     GeometryReader { geo in
       let length = vertical ? geo.size.height : geo.size.width
       let cross = (vertical ? geo.size.width : geo.size.height) / 2
+      let knob = thickness
       let usable = max(length - knob, 1)
       let span = range.upperBound - range.lowerBound
       let position = { (v: Double) -> CGFloat in
@@ -657,26 +689,39 @@ struct Fader: View {
         return knob / 2 + usable * CGFloat(vertical ? 1 - n : n)
       }
       let knobAt = position(value)
-      let zeroAt = position(0)
-      let lo = min(knobAt, zeroAt), hi = max(knobAt, zeroAt)
+      // Without an origin the fill starts at the track's end (rounded by the clip).
+      let originAt = origin.map(position) ?? (vertical ? length : 0)
+      let lo = min(knobAt, originAt), hi = max(knobAt, originAt)
 
       ZStack {
-        bar(Color.primary.opacity(0.18), from: knob / 2 - track / 2, to: length - knob / 2 + track / 2, cross: cross)
-        bar(Palette.accentGradient, from: lo, to: hi, cross: cross)
-          .opacity(abs(value) < 0.05 ? 0 : 1)
-        // 0 dB tick
-        Capsule()
-          .fill(Color.primary.opacity(0.4))
-          .frame(width: vertical ? 10 : 1.5, height: vertical ? 1.5 : 10)
-          .position(at(zeroAt, cross))
+        Rectangle().fill(Palette.track)
+        // Square ends: from the origin line to the knob's centre.
+        Rectangle()
+          .fill(Palette.fill)
+          .frame(width: vertical ? thickness : max(hi - lo, 0), height: vertical ? max(hi - lo, 0) : thickness)
+          .position(at((lo + hi) / 2, cross))
+        if let origin = origin, origin > range.lowerBound, origin < range.upperBound {
+          // The origin mark (0 dB).
+          Rectangle()
+            .fill(Color.primary.opacity(0.25))
+            .frame(width: vertical ? thickness : 1, height: vertical ? 1 : thickness)
+            .position(at(originAt, cross))
+        }
+        if let icon = icon {
+          Image(systemName: icon)
+            .font(.system(size: knob * 0.5, weight: .medium))
+            .foregroundStyle(Palette.onFill)
+            .frame(width: knob, height: knob)
+            .position(at(vertical ? length - knob / 2 : knob / 2, cross))
+        }
         Circle()
-          .fill(Color.white)
-          .overlay(Circle().strokeBorder(Color.black.opacity(0.25), lineWidth: 0.5))
-          .overlay(Circle().fill(Palette.accent).frame(width: 6, height: 6))
+          .fill(Palette.fill)
+          .overlay(Circle().strokeBorder(Color.black.opacity(0.08), lineWidth: 0.5))
           .frame(width: knob, height: knob)
-          .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+          .shadow(color: .black.opacity(0.28), radius: 1.5, y: 0.5)
           .position(at(knobAt, cross))
       }
+      .clipShape(Capsule())
       .contentShape(Rectangle())
       .gesture(
         DragGesture(minimumDistance: 0).onChanged { drag in
@@ -688,6 +733,7 @@ struct Fader: View {
         }
       )
     }
+    .frame(width: vertical ? thickness : nil, height: vertical ? nil : thickness)
     .accessibilityElement()
     .accessibilityValue(String(format: "%.1f dB", value))
     .accessibilityAdjustableAction { direction in
@@ -698,14 +744,6 @@ struct Fader: View {
 
   private func at(_ along: CGFloat, _ cross: CGFloat) -> CGPoint {
     vertical ? CGPoint(x: cross, y: along) : CGPoint(x: along, y: cross)
-  }
-
-  private func bar<S: ShapeStyle>(_ style: S, from: CGFloat, to: CGFloat, cross: CGFloat) -> some View {
-    let size = max(to - from, 0.5)
-    return Capsule()
-      .fill(style)
-      .frame(width: vertical ? track : size, height: vertical ? size : track)
-      .position(at((from + to) / 2, cross))
   }
 }
 
@@ -725,10 +763,10 @@ struct BandFader: View {
       Fader(value: value, range: range, onChange: onChange)
         .accessibilityLabel("\(label) Hz")
       Text(label)
-        .font(.system(size: 10, weight: highlighted ? .bold : .medium, design: .rounded))
+        .font(.system(size: 10, weight: highlighted ? .semibold : .regular))
         .foregroundStyle(highlighted ? Palette.accent : .secondary)
     }
-    .frame(minWidth: 22)
+    .frame(maxWidth: .infinity)
     .contentShape(Rectangle())
     .onHover(perform: onHover)
   }
@@ -741,26 +779,22 @@ struct ProfileChip: View {
 
   var body: some View {
     Button(action: action) {
-      HStack(spacing: 6) {
+      HStack(spacing: 5) {
         if let icon = profile.iconFile {
-          ProfileIconView(file: icon, size: 14)
-            .foregroundStyle(selected ? Palette.accent : .secondary)
+          ProfileIconView(file: icon, size: 13)
         } else if profile.isAutoEQ {
           Image(systemName: "headphones")
             .font(.system(size: 10, weight: .semibold))
-            .foregroundStyle(selected ? Palette.accent : .secondary)
         }
         Text(profile.name)
-          .roundedFont(11.5, weight: selected ? .semibold : .medium)
+          .panelFont(12, weight: selected ? .semibold : .medium)
           .lineLimit(1)
       }
-      .padding(.horizontal, 11)
-      .padding(.vertical, 7)
-      .glassPill()
-      .overlay(
-        Capsule().strokeBorder(Palette.accent.opacity(selected ? 0.8 : 0), lineWidth: 1.2)
-      )
-      .foregroundStyle(selected ? Color.primary : Color.secondary)
+      .padding(.horizontal, 10)
+      .padding(.vertical, 5)
+      .background(Capsule().fill(selected ? Palette.accent : Palette.control))
+      .foregroundStyle(selected ? Palette.onAccent : Color.primary)
+      .contentShape(Capsule())
     }
     .buttonStyle(.plain)
   }

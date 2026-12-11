@@ -20,7 +20,7 @@ struct IconPicker: View {
       header
       list
       Text("Only the icon's shape is used: it takes the menu bar's colour. SVG or PDF with a transparent background work best.")
-        .roundedFont(10)
+        .panelFont(10)
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -64,9 +64,9 @@ struct IconPicker: View {
       .help("Back")
 
       VStack(alignment: .leading, spacing: 1) {
-        Text("Icon").roundedFont(14, weight: .bold)
+        Text("Icon").panelFont(14, weight: .bold)
         Text(profile?.name ?? "")
-          .roundedFont(10.5)
+          .panelFont(10.5)
           .foregroundStyle(.secondary)
           .lineLimit(1)
       }
@@ -75,7 +75,7 @@ struct IconPicker: View {
 
       Button(action: chooseFile) {
         Label("File…", systemImage: "plus")
-          .font(.system(size: 11, weight: .semibold, design: .rounded))
+          .font(.system(size: 11, weight: .semibold))
       }
       .buttonStyle(.bordered)
       .controlSize(.small)
@@ -97,7 +97,7 @@ struct IconPicker: View {
 
         if library.isEmpty {
           Text("No icons yet. Add one with + File…")
-            .roundedFont(11)
+            .panelFont(11)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity)
             .padding(.vertical, 18)
@@ -203,7 +203,7 @@ private struct IconRow<Icon: View>: View {
             .foregroundStyle(selected ? Palette.accent : Color.primary)
             .frame(width: 22, height: 22)
           Text(title)
-            .roundedFont(11.5, weight: selected ? .semibold : .medium)
+            .panelFont(11.5, weight: selected ? .semibold : .medium)
             .foregroundStyle(.primary)
             .lineLimit(1)
           Spacer(minLength: 4)

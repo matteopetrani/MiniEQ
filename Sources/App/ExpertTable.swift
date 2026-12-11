@@ -49,7 +49,7 @@ struct ExpertTable: View {
         Text("Gain (dB)").frame(width: Width.gain)
         Color.clear.frame(width: Width.remove, height: 1)
       }
-      .roundedFont(10, weight: .semibold)
+      .panelFont(10, weight: .semibold)
       .foregroundStyle(.secondary)
       .padding(.bottom, 5)
 
@@ -57,7 +57,7 @@ struct ExpertTable: View {
 
       if filters.isEmpty {
         Text("No filters. Add one with + Filter.")
-          .roundedFont(11)
+          .panelFont(11)
           .foregroundStyle(.secondary)
           .frame(maxWidth: .infinity)
           .frame(height: 60)
@@ -84,9 +84,6 @@ struct ExpertTable: View {
         }
       }
     }
-    .padding(.horizontal, 10)
-    .padding(.vertical, 8)
-    .glassCard(cornerRadius: 16)
     .background(TabKeyCatcher { forward in enter(forward: forward) })
     .onAppear(perform: resort)
     .onChange(of: filters.count) { _, _ in resort() }
@@ -122,7 +119,7 @@ struct ExpertTable: View {
         }
       } label: {
         Text(filter.type.displayName)
-          .roundedFont(11, weight: .medium)
+          .panelFont(11, weight: .medium)
           .foregroundStyle(.primary)
       }
       .menuStyle(.borderlessButton)
@@ -142,7 +139,7 @@ struct ExpertTable: View {
           number(Field(index: index, kind: .gain), value: filter.gain,
                  range: -24...24, decimals: 1, signed: true, width: 48) { $0.gain = $1 }
         } else {
-          Text("–").roundedFont(11).foregroundStyle(.secondary)
+          Text("–").panelFont(11).foregroundStyle(.secondary)
         }
       }
       .frame(width: Width.gain)
