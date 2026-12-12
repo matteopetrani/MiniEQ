@@ -28,6 +28,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     status = StatusItemController(store: store, audio: audio)
+    UpdateChecker.shared.start()
 
     // Give the HAL a moment on a cold boot before touching the device.
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {

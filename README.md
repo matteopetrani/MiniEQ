@@ -4,6 +4,20 @@
 
 <p align="center">A tiny equalizer for your Mac's menu bar.<br>Make every app sound better, on any headphones or speakers.</p>
 
+## Download
+
+On a Mac with Apple Silicon, download `MiniEQ.zip` from the [latest release](https://github.com/matteopetrani/MiniEQ/releases/latest), unzip it and drag MiniEQ into Applications.
+
+MiniEQ isn't signed with a paid Apple developer account, so the first time macOS refuses to open it. Try to open it once, then go to System Settings › Privacy & Security and click **Open Anyway**. Or run this in Terminal:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/MiniEQ.app
+```
+
+When a new version is out, a dot appears on MiniEQ's **…** menu, with a link to download it.
+
+On an Intel Mac, or to skip the warning, build it yourself as below.
+
 ## Install in one step
 
 Paste this into an AI coding assistant on your Mac (Claude Code, Codex, Gemini CLI…) and let it do the rest:

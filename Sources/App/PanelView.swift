@@ -12,6 +12,7 @@ struct PanelView: View {
   @ObservedObject var store: ProfileStore
   @ObservedObject var audio: AudioEngineController
   @ObservedObject var state: PanelState
+  @ObservedObject var updates = UpdateChecker.shared
   var onClose: () -> Void
 
   @State private var showImporter = false
@@ -141,6 +142,13 @@ struct PanelView: View {
   /// and the AutoEQ library and import have their own buttons.
   private var moreMenu: some View {
     Menu {
+      if let release = updates.available {
+        Button("Download MiniEQ \(release.version)…") {
+          NSWorkspace.shared.open(release.page)
+          onClose()
+        }
+        Divider()
+      }
       Button("Quit MiniEQ") { NSApp.terminate(nil) }
     } label: {
       Image(systemName: "ellipsis")
@@ -150,7 +158,13 @@ struct PanelView: View {
     .menuStyle(.borderlessButton)
     .menuIndicator(.hidden)
     .frame(width: 26, height: 26)
-    .help("More")
+    .overlay(alignment: .topTrailing) {
+      // An update is waiting: a dot, like a badge, on the menu that offers it.
+      if updates.available != nil {
+        Circle().fill(Palette.accent).frame(width: 7, height: 7).allowsHitTesting(false)
+      }
+    }
+    .help(updates.available.map { "MiniEQ \($0.version) is available" } ?? "More")
   }
 
   /// Import from a file or from the clipboard, as a square tile.
