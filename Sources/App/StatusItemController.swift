@@ -115,18 +115,30 @@ final class StatusItemController {
     return image
   }
 
-  /// The panel's surface. On macOS 26, Liquid Glass (`NSGlassEffectView`, whose
-  /// rounded shape also gives the window its shadow). Before that, the popover
-  /// material: its rounded shape comes from `maskImage`, not from the layer,
-  /// because the window server uses the mask for the blurred material *and*
-  /// for the window shadow. A layer corner radius only clips the content,
-  /// which leaves a square shadow and square edges behind the rounded corners.
-  private static func makePanelBackground() -> NSView {
+  /// The panel's surface (the window's content view) and the view that hosts
+  /// the SwiftUI content. On macOS 26, Liquid Glass (`NSGlassEffectView`)
+  /// inside a clear view clipped to the same rounded shape: the glass alone
+  /// leaves faint pixels in the window's corners, from which the window
+  /// server draws a square shadow. Before that, the popover material: its
+  /// rounded shape comes from `maskImage`, not from the layer, because the
+  /// window server uses the mask for the blurred material *and* for the window
+  /// shadow. A layer corner radius only clips the content, which leaves a
+  /// square shadow and square edges behind the rounded corners.
+  private static func makePanelBackground() -> (surface: NSView, content: NSView) {
     if #available(macOS 26.0, *) {
       let glass = NSGlassEffectView()
       glass.style = .regular
       glass.cornerRadius = cornerRadius
-      return glass
+      let content = NSView()
+      glass.contentView = content
+      let clip = NSView()
+      clip.wantsLayer = true
+      clip.layer?.cornerRadius = cornerRadius
+      clip.layer?.cornerCurve = .continuous
+      clip.layer?.masksToBounds = true
+      glass.autoresizingMask = [.width, .height]
+      clip.addSubview(glass)
+      return (clip, content)
     }
     let effect = NSVisualEffectView()
     effect.material = .popover
@@ -136,13 +148,13 @@ final class StatusItemController {
     effect.wantsLayer = true
     effect.layer?.cornerRadius = cornerRadius  // clips the SwiftUI content to the same shape
     effect.layer?.masksToBounds = true
-    return effect
+    return (effect, effect)
   }
 
   private func makePanelIfNeeded() -> MiniEQPanel {
     if let panel = panel { return panel }
 
-    let background = Self.makePanelBackground()
+    let (background, container) = Self.makePanelBackground()
     let hosting = NSHostingView(rootView: PanelView(
       store: store,
       audio: audio,
@@ -157,15 +169,6 @@ final class StatusItemController {
     hosting.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
     hosting.setContentHuggingPriority(.defaultLow, for: .vertical)
     self.hosting = hosting
-    let container: NSView
-    if #available(macOS 26.0, *), let glass = background as? NSGlassEffectView {
-      // The glass view hosts its content inside the effect.
-      let content = NSView()
-      glass.contentView = content
-      container = content
-    } else {
-      container = background
-    }
     container.addSubview(hosting)
     NSLayoutConstraint.activate([
       hosting.leadingAnchor.constraint(equalTo: container.leadingAnchor),
